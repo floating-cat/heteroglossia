@@ -52,11 +52,8 @@ func (s *server) ListenAndServe(ctx context.Context) error {
 	addr := netutil.JoinHostPort(listenHost, s.httpSOCKS.Port)
 	return netutil.ListenTCPAndServeWithListenerCallback(ctx, addr, connHandler, func(net.Listener) {
 		if s.httpSOCKS.SystemProxy {
-			log.Info("try to set the system proxy")
-			unsetProxyFunc, err := proxy.SetSystemProxy(cmp.Or(s.httpSOCKS.ListenHost, netutil.IPv4Localhost), s.httpSOCKS.Port, s.httpSOCKS.ToHTTPSOCKSAuthInfo())
-			if err != nil {
-				log.WarnWithError("fail to set the system proxy", err)
-			}
+			log.Info("setting the system proxy")
+			unsetProxyFunc := proxy.SetSystemProxy(cmp.Or(s.httpSOCKS.ListenHost, netutil.IPv4Localhost), s.httpSOCKS.Port, s.httpSOCKS.ToHTTPSOCKSAuthInfo())
 			if unsetProxyFunc != nil {
 				unsetProxy = func() {
 					if hasUnsetProxy.CompareAndSwap(false, true) {

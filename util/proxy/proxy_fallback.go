@@ -4,9 +4,10 @@ package proxy
 
 import (
 	"github.com/floating-cat/heteroglossia/conf"
-	"github.com/floating-cat/heteroglossia/util/errors"
+	"github.com/floating-cat/heteroglossia/util/log"
 )
 
-func SetSystemProxy(string, uint16, *conf.HTTPSOCKSAuthInfo) (unsetProxy func(), err error) {
-	return nil, errors.New("doesn't support the system proxy in this OS")
+func SetSystemProxy(string, uint16, *conf.HTTPSOCKSAuthInfo) (unsetProxy func()) {
+	log.Warn("doesn't support the system proxy in this OS")
+	return nil
 }

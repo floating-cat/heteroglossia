@@ -1,94 +1,93 @@
 package proxy
 
 import (
-	"fmt"
 	"net/url"
 	"strconv"
 	"strings"
 
 	"github.com/floating-cat/heteroglossia/conf"
-	"github.com/floating-cat/heteroglossia/util/cmd"
 	"github.com/floating-cat/heteroglossia/util/log"
+	"github.com/floating-cat/heteroglossia/util/netutil"
+	"github.com/floating-cat/heteroglossia/util/strutil"
 )
 
-func SetSystemProxy(host string, port uint16, authInfo *conf.HTTPSOCKSAuthInfo) (unsetProxy func(), err error) {
-	// https://developer-old.gnome.org/ProxyConfiguration/
-	// 'org.gnome.system.proxy use-same-proxy' and
-	// 'org.gnome.system.proxy.http enabled' are not used so don't use them
-	gnomeProxySetCommand := fmt.Sprintf(trimNewLinesForRawStringLiteral(`gsettings set org.gnome.system.proxy mode 'manual' && 
-gsettings set org.gnome.system.proxy.http host '%[1]v' && 
-gsettings set org.gnome.system.proxy.http port %[2]v && 
-gsettings set org.gnome.system.proxy.http authentication-password '%[4]v' && 
-gsettings set org.gnome.system.proxy.http authentication-user '%[5]v' && 
-gsettings set org.gnome.system.proxy.http use-authentication %[3]v && 
-gsettings set org.gnome.system.proxy.https host '%[1]v' && 
-gsettings set org.gnome.system.proxy.https port %[2]v && 
-gsettings set org.gnome.system.proxy.socks host '%[1]v' && 
-gsettings set org.gnome.system.proxy.socks port %[2]v`),
-		host, port, strconv.FormatBool(!authInfo.IsEmpty()), authInfo.Username, authInfo.Password)
-	// use 'dbus-run-session' command to invoke the `gsettings` commands
-	// otherwise it won't work due to https://askubuntu.com/q/276509
-	_, stderr, err := cmd.RunWithStdoutErrResults("dbus-run-session", "--", "/bin/sh", "-c", gnomeProxySetCommand)
+func SetSystemProxy(host string, port uint16, authInfo *conf.HTTPSOCKSAuthInfo) (unsetProxy func()) {
+	gnomeHost, portStr := gvariantString(host), strutil.ToA(port)
+	err := runAll(
+		gnomeProxySettingCmd("org.gnome.system.proxy.http", "host", gnomeHost),
+		gnomeProxySettingCmd("org.gnome.system.proxy.http", "port", portStr),
+		gnomeProxySettingCmd("org.gnome.system.proxy.http", "authentication-user", gvariantString(authInfo.Username)),
+		gnomeProxySettingCmd("org.gnome.system.proxy.http", "authentication-password", gvariantString(authInfo.Password)),
+		gnomeProxySettingCmd("org.gnome.system.proxy.http", "use-authentication", strconv.FormatBool(!authInfo.IsEmpty())),
+		gnomeProxySettingCmd("org.gnome.system.proxy.https", "host", gnomeHost),
+		gnomeProxySettingCmd("org.gnome.system.proxy.https", "port", portStr),
+		gnomeProxySettingCmd("org.gnome.system.proxy.socks", "host", gnomeHost),
+		gnomeProxySettingCmd("org.gnome.system.proxy.socks", "port", portStr),
+		gnomeProxySettingCmd("org.gnome.system.proxy", "mode", "'manual'"),
+	)
 	if err != nil {
-		log.WarnWithError("fail to set system proxy for Gnome", err)
-		err = nil
-	}
-	if stderr != "" {
-		log.Info("standard error output (which might be expected) when running commands to set system proxy for Gnome", "stderr", stderr)
+		log.WarnWithError("fail to set the Gnome's system proxy", err)
 	}
 
-	if strings.Contains(host, ":") { // IPv6 case
-		host = "[" + host + "]"
-	}
-	var kdeProxyHostWithPort string
-	if authInfo.IsEmpty() {
-		kdeProxyHostWithPort = fmt.Sprintf("%v:%v", host, port)
-	} else {
+	kdeProxyHostWithPort := netutil.JoinHostPort(host, port)
+	if !authInfo.IsEmpty() {
 		// There is a KDE bug where it fails to set a URL containing both
 		// authentication information and an IPv6 address (e.g.,
 		// http://username:password@[::1]:1080).
-		kdeProxyHostWithPort = fmt.Sprintf("%v:%v@%v:%v", url.QueryEscape(authInfo.Username), url.QueryEscape(authInfo.Password), host, port)
+		kdeProxyHostWithPort = url.UserPassword(authInfo.Username, authInfo.Password).String() + "@" + kdeProxyHostWithPort
 	}
-	kdeProxySetCommand := fmt.Sprintf(trimNewLinesForRawStringLiteral(`kwriteconfig6 --file kioslaverc --group 'Proxy Settings' --key ProxyType 1 && 
-kwriteconfig6 --file kioslaverc --group 'Proxy Settings' --key httpProxy '%v' && 
-kwriteconfig6 --file kioslaverc --group 'Proxy Settings' --key httpsProxy '%v' && 
-kwriteconfig6 --file kioslaverc --group 'Proxy Settings' --key socksProxy '%v'`),
-		"http://"+kdeProxyHostWithPort, "http://"+kdeProxyHostWithPort, "socks://"+kdeProxyHostWithPort)
-	_, err = cmd.Run("/bin/sh", "-c", kdeProxySetCommand)
+	err = runAll(
+		kdeProxySettingCmd("ProxyType", "1"),
+		kdeProxySettingCmd("httpProxy", "http://"+kdeProxyHostWithPort),
+		kdeProxySettingCmd("httpsProxy", "http://"+kdeProxyHostWithPort),
+		kdeProxySettingCmd("socksProxy", "socks://"+kdeProxyHostWithPort),
+	)
 	if err != nil {
-		log.WarnWithError("fail to set system proxy for KDE 6", err)
+		log.WarnWithError("fail to set the KDE Plasma 6's system proxy", err)
 	}
-	return unsetSystemProxy, nil
+	return unsetSystemProxy
 }
 
 func unsetSystemProxy() {
-	log.Info("try to unset the system proxy")
-	gnomeProxyUnsetCommand := trimNewLinesForRawStringLiteral(`gsettings set org.gnome.system.proxy mode 'none' && 
-gsettings set org.gnome.system.proxy.http host '8080' && 
-gsettings set org.gnome.system.proxy.http port 0 && 
-gsettings set org.gnome.system.proxy.http authentication-password '' && 
-gsettings set org.gnome.system.proxy.http authentication-user '' && 
-gsettings set org.gnome.system.proxy.http use-authentication false && 
-gsettings set org.gnome.system.proxy.https host '' && 
-gsettings set org.gnome.system.proxy.https port 0 && 
-gsettings set org.gnome.system.proxy.socks host '' && 
-gsettings set org.gnome.system.proxy.socks port 0`)
-	_, stderr, err := cmd.RunWithStdoutErrResults("dbus-run-session", "--", "/bin/sh", "-c", gnomeProxyUnsetCommand)
+	log.Info("unsetting the system proxy")
+	err := runAll(
+		gnomeProxySettingCmd("org.gnome.system.proxy", "mode", "'none'"),
+		gnomeProxySettingCmd("org.gnome.system.proxy.http", "host", "''"),
+		gnomeProxySettingCmd("org.gnome.system.proxy.http", "port", "0"),
+		gnomeProxySettingCmd("org.gnome.system.proxy.http", "use-authentication", "false"),
+		gnomeProxySettingCmd("org.gnome.system.proxy.http", "authentication-user", "''"),
+		gnomeProxySettingCmd("org.gnome.system.proxy.http", "authentication-password", "''"),
+		gnomeProxySettingCmd("org.gnome.system.proxy.https", "host", "''"),
+		gnomeProxySettingCmd("org.gnome.system.proxy.https", "port", "0"),
+		gnomeProxySettingCmd("org.gnome.system.proxy.socks", "host", "''"),
+		gnomeProxySettingCmd("org.gnome.system.proxy.socks", "port", "0"),
+	)
 	if err != nil {
-		log.WarnWithError("fail to remove the system proxy for Gnome", err)
-		err = nil
-	}
-	if stderr != "" {
-		log.Info("standard error output (which might be expected) when running commands to unset the system proxy for Gnome", "stderr", stderr)
+		log.WarnWithError("fail to unset the Gnome's system proxy when shutdown", err)
 	}
 
-	kdeProxyUnsetCommand := trimNewLinesForRawStringLiteral(`kwriteconfig6 --file kioslaverc --group 'Proxy Settings' --key ProxyType 0 && 
-kwriteconfig6 --file kioslaverc --group 'Proxy Settings' --key httpProxy '' && 
-kwriteconfig6 --file kioslaverc --group 'Proxy Settings' --key httpsProxy '' && 
-kwriteconfig6 --file kioslaverc --group 'Proxy Settings' --key socksProxy ''`)
-	_, err = cmd.Run("/bin/sh", "-c", kdeProxyUnsetCommand)
+	err = runAll(
+		kdeProxySettingCmd("ProxyType", "0"),
+		kdeProxySettingCmd("httpProxy", ""),
+		kdeProxySettingCmd("httpsProxy", ""),
+		kdeProxySettingCmd("socksProxy", ""),
+	)
 	if err != nil {
-		log.WarnWithError("fail to remove the system proxy for KDE 6", err)
-		err = nil
+		log.WarnWithError("fail to unset the KDE Plasma 6's system proxy when shutdown", err)
 	}
+}
+
+func gnomeProxySettingCmd(schema, key, value string) []string {
+	return []string{"gsettings", "set", schema, key, value}
+}
+
+// gvariantString quotes s as a GVariant text format string so that gsettings
+// doesn't parse or reject values containing quotes or backslashes.
+// https://docs.gtk.org/glib/gvariant-text-format.html#strings
+func gvariantString(s string) string {
+	return "'" + strings.NewReplacer(`\`, `\\`, `'`, `\'`).Replace(s) + "'"
+}
+
+func kdeProxySettingCmd(key, value string) []string {
+	return []string{"kwriteconfig6", "--file", "kioslaverc", "--group", "Proxy Settings", "--key", key, value}
 }

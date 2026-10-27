@@ -1,76 +1,71 @@
 package proxy
 
 import (
-	"fmt"
 	"regexp"
 
 	"github.com/floating-cat/heteroglossia/conf"
-	"github.com/floating-cat/heteroglossia/util/cmd"
 	"github.com/floating-cat/heteroglossia/util/errors"
 	"github.com/floating-cat/heteroglossia/util/log"
+	"github.com/floating-cat/heteroglossia/util/strutil"
 )
 
 // SetSystemProxy doesn't work when macOS's 'System Settings -> VPN' is enabled.
-func SetSystemProxy(host string, port uint16, authInfo *conf.HTTPSOCKSAuthInfo) (unsetProxy func(), err error) {
+func SetSystemProxy(host string, port uint16, authInfo *conf.HTTPSOCKSAuthInfo) (unsetProxy func()) {
 	serviceName, err := currentNetworkServiceName()
 	if err != nil {
-		return nil, err
+		log.WarnWithError("unable to get the current network info to set the macOS's system proxy", err)
+		return nil
 	}
-	var proxySetCommand string
-	if authInfo.IsEmpty() {
-		proxySetCommand = fmt.Sprintf(trimNewLinesForRawStringLiteral(`networksetup -setwebproxy %[1]v %[2]v %[3]v off && 
-networksetup -setsecurewebproxy %[1]v %[2]v %[3]v off && 
-networksetup -setsocksfirewallproxy %[1]v %[2]v %[3]v off`),
-			serviceName, host, port, authInfo.Username, authInfo.Password)
-	} else {
+
+	portStr := strutil.ToA(port)
+	authArgs := []string{"off"}
+	if !authInfo.IsEmpty() {
 		// try to unset the auth info for the system proxy
 		// may unset the auth info configured by user or other apps
 		unsetAuthInfo(host)
-		proxySetCommand = fmt.Sprintf(trimNewLinesForRawStringLiteral(`networksetup -setwebproxy %[1]v %[2]v %[3]v on %[4]v %[5]v && 
-networksetup -setsecurewebproxy %[1]v %[2]v %[3]v on %[4]v %[5]v && 
-networksetup -setsocksfirewallproxy %[1]v %[2]v %[3]v on %[4]v %[5]v`),
-			serviceName, host, port, authInfo.Username, authInfo.Password)
+		authArgs = []string{"on", authInfo.Username, authInfo.Password}
 	}
-	_, err = cmd.Run("/bin/sh", "-c", proxySetCommand)
+	var cmds [][]string
+	for _, subcommand := range []string{"-setwebproxy", "-setsecurewebproxy", "-setsocksfirewallproxy"} {
+		cmds = append(cmds, append([]string{"networksetup", subcommand, serviceName, host, portStr}, authArgs...))
+	}
+	err = runAll(cmds...)
 	if err != nil {
-		log.WarnWithError("fail to set system proxy for macOS", err)
+		log.WarnWithError("fail to set the macOS's system proxy", err)
 	}
 	return func() {
-		err := unsetSystemProxy(serviceName, host, !authInfo.IsEmpty())
-		if err != nil {
-			log.WarnWithError("fail to disable the macOS system proxy when shutdown", err)
-		}
-	}, err
+		unsetSystemProxy(serviceName, host, !authInfo.IsEmpty())
+	}
 }
 
-func unsetSystemProxy(serviceName, proxyHost string, hasAuthInfo bool) error {
-	log.Info("try to unset the system proxy")
-	proxyUnSetCommand := fmt.Sprintf(trimNewLinesForRawStringLiteral(`networksetup -setwebproxy %[1]v '' '' off && 
-networksetup -setsecurewebproxy %[1]v '' '' off && 
-networksetup -setsocksfirewallproxy %[1]v '' '' off &&
-networksetup -setwebproxystate %[1]v off && 
-networksetup -setsecurewebproxystate %[1]v off && 
-networksetup -setsocksfirewallproxystate %[1]v off`),
-		serviceName)
-	_, err := cmd.Run("/bin/sh", "-c", proxyUnSetCommand)
+func unsetSystemProxy(serviceName, proxyHost string, hasAuthInfo bool) {
+	log.Info("unsetting the system proxy")
+	// Run every command so one failure doesn't leave a proxy on.
+	err := runEach(
+		[]string{"networksetup", "-setwebproxy", serviceName, "", "", "off"},
+		[]string{"networksetup", "-setwebproxystate", serviceName, "off"},
+		[]string{"networksetup", "-setsecurewebproxy", serviceName, "", "", "off"},
+		[]string{"networksetup", "-setsecurewebproxystate", serviceName, "off"},
+		[]string{"networksetup", "-setsocksfirewallproxy", serviceName, "", "", "off"},
+		[]string{"networksetup", "-setsocksfirewallproxystate", serviceName, "off"},
+	)
+	if err != nil {
+		log.WarnWithError("fail to unset the macOS's system proxy when shutdown", err)
+	}
 	if hasAuthInfo {
 		unsetAuthInfo(proxyHost)
 	}
-	return err
 }
 
 func unsetAuthInfo(proxyHost string) {
 	// delete the auth info three times for HTTP/HTTPS/SOCKS proxy
 	// https://apple.stackexchange.com/a/351729
-	proxyAuthInfoUnSetCommand := fmt.Sprintf(trimNewLinesForRawStringLiteral(`security delete-internet-password -s %[1]v && 
-security delete-internet-password -s %[1]v && 
-security delete-internet-password -s %[1]v`),
-		proxyHost)
-	_, _ = cmd.Run("/bin/sh", "-c", proxyAuthInfoUnSetCommand)
+	unsetCmd := []string{"security", "delete-internet-password", "-s", proxyHost}
+	_ = runAll(unsetCmd, unsetCmd, unsetCmd)
 }
 
 func currentNetworkServiceName() (string, error) {
-	interfaceOutput, err := cmd.RunWithInput("/usr/sbin/scutil", "show State:/Network/Global/IPv4\n")
+	interfaceOutput, err := runWithInput("/usr/sbin/scutil", "show State:/Network/Global/IPv4\n")
 	if err != nil {
 		return "", err
 	}
@@ -81,7 +76,7 @@ func currentNetworkServiceName() (string, error) {
 	}
 	primaryServiceID := match[1]
 
-	serviceNameOutput, err := cmd.RunWithInput("/usr/sbin/scutil", "show Setup:/Network/Service/"+primaryServiceID+"\n")
+	serviceNameOutput, err := runWithInput("/usr/sbin/scutil", "show Setup:/Network/Service/"+primaryServiceID+"\n")
 	if err != nil {
 		return "", err
 	}
