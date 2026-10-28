@@ -129,7 +129,9 @@ func (conn *clientConn) fastOpen(req *http.Request, host string, pipeWriter *io.
 
 	closeFunc := func() error {
 		cancel()
-		return pipeWriter.Close()
+		err := body.Close()
+		_ = pipeWriter.Close()
+		return err
 	}
 	return newConn(body, pipeWriter, true, closeFunc, pipeWriter.Close, conn.localAddr, conn.remoteAddr)
 }
@@ -218,4 +220,12 @@ func (pb *pendingBody) Read(p []byte) (n int, err error) {
 		return 0, pb.err
 	}
 	return pb.rc.Read(p)
+}
+
+func (pb *pendingBody) Close() error {
+	<-pb.done
+	if pb.rc == nil {
+		return nil
+	}
+	return pb.rc.Close()
 }
