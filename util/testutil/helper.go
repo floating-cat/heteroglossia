@@ -2,6 +2,7 @@ package testutil
 
 import (
 	"context"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -10,8 +11,10 @@ import (
 	"time"
 
 	"github.com/floating-cat/heteroglossia/conf"
+	"github.com/floating-cat/heteroglossia/transport"
 	"github.com/floating-cat/heteroglossia/transport/direct"
 	"github.com/floating-cat/heteroglossia/transport/fallback_http"
+	"github.com/floating-cat/heteroglossia/util/errors"
 	"github.com/floating-cat/heteroglossia/util/netutil"
 	"github.com/shoenig/test/must"
 )
@@ -59,37 +62,61 @@ func startHTTPSServer() *httptest.Server {
 	return httptest.NewTLSServer(noContentHandler)
 }
 
-// StartProxyServer serves every connection to a free local port with serve,
-// and returns the address of that port.
-func StartProxyServer(t *testing.T, serve ServeFunc) string {
-	t.Helper()
-	ctx := t.Context()
-	listenAddr := make(chan string, 1)
-	listenErr := make(chan error, 1)
-	go func() {
-		listenErr <- netutil.ListenTCPAndServeWithListenerCallback(ctx,
-			netutil.IPv4LocalhostAnyPort,
-			func(conn *net.TCPConn) {
-				_ = serve(ctx, conn)
-				_ = conn.Close()
-			},
-			func(ln net.Listener) {
-				listenAddr <- ln.Addr().String()
-			}, nil)
-	}()
+func startTCPStringServer(t *testing.T, s string) *transport.SocketAddress {
+	return StartTCPServerAndServe(t, func(ctx context.Context, conn net.Conn) error {
+		_, err := io.WriteString(conn, s)
+		return err
+	})
+}
 
-	select {
-	case addr := <-listenAddr:
-		// ctx is canceled before the cleanup runs, which stops the server, so
-		// wait for the server to stop and check its error.
-		t.Cleanup(func() {
-			must.NoError(t, <-listenErr)
-		})
-		return addr
-	case err := <-listenErr:
-		must.NoError(t, err)
-		return ""
-	}
+// startTCPEchoServer starts a TCP server that echoes back what it receives
+// until the client closes its write side.
+func startTCPEchoServer(t *testing.T) *transport.SocketAddress {
+	return StartTCPServerAndServe(t, func(ctx context.Context, conn net.Conn) error {
+		_, err := io.Copy(conn, conn)
+		return err
+	})
+}
+
+// StartTCPServerAndServe starts a TCP server that serves a single connection
+// with serve, and returns its address. The test fails if serve returns an
+// error.
+func StartTCPServerAndServe(t *testing.T, serve ServeFunc) *transport.SocketAddress {
+	t.Helper()
+	ln, err := net.Listen("tcp", netutil.IPv4LocalhostAnyPort)
+	must.NoError(t, err)
+
+	serveErr := make(chan error, 1)
+	go func() {
+		conn, err := ln.Accept()
+		_ = ln.Close()
+		if err != nil {
+			// The cleanup closes the listener if no connection arrives.
+			if errors.Is(err, net.ErrClosed) {
+				err = nil
+			}
+			serveErr <- err
+			return
+		}
+		err = serve(t.Context(), conn)
+		_ = conn.Close()
+		serveErr <- err
+	}()
+	// Wait for the server to finish, so it doesn't outlive the test and its
+	// error is checked on the test goroutine.
+	t.Cleanup(func() {
+		_ = ln.Close()
+		select {
+		case err := <-serveErr:
+			must.NoError(t, err)
+		case <-time.After(Timeout):
+			t.Fatal("timed out waiting for the server to finish serving")
+		}
+	})
+
+	socketAddr, err := transport.ToSocketAddr(ln.Addr().String(), true, 0)
+	must.NoError(t, err)
+	return socketAddr
 }
 
 // requestThroughProxy sends a GET request to HTTP server through proxyURL, and

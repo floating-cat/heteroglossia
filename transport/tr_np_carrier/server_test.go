@@ -21,6 +21,26 @@ func TestTRNPClientServerConnection(t *testing.T) {
 	})
 }
 
+func TestTRNPServerSpeaksFirst(t *testing.T) {
+	t.Run("Trojan", func(t *testing.T) {
+		testutil.TestServerSpeaksFirst(t, newTRClient, newServer)
+	})
+
+	t.Run("NaiveProxy", func(t *testing.T) {
+		testutil.TestServerSpeaksFirst(t, newNPClient, newServer)
+	})
+}
+
+func TestTRNPClientWritesAfterFirstWriteDelay(t *testing.T) {
+	t.Run("Trojan", func(t *testing.T) {
+		testutil.TestClientWritesAfterFirstWriteDelay(t, newTRClient, newServer)
+	})
+
+	t.Run("NaiveProxy", func(t *testing.T) {
+		testutil.TestClientWritesAfterFirstWriteDelay(t, newNPClient, newServer)
+	})
+}
+
 func TestTRNPServerServesFallbackWithWrongProtocol(t *testing.T) {
 	testutil.TestServerServesFallbackWithWrongProtocol(t, newServer)
 }

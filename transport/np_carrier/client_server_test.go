@@ -13,6 +13,14 @@ func TestNPClientServerConnection(t *testing.T) {
 	testutil.TestClientServerConnection(t, newClient, newServer)
 }
 
+func TestNPServerSpeaksFirst(t *testing.T) {
+	testutil.TestServerSpeaksFirst(t, newClient, newServer)
+}
+
+func TestNPClientWritesAfterFirstWriteDelay(t *testing.T) {
+	testutil.TestClientWritesAfterFirstWriteDelay(t, newClient, newServer)
+}
+
 func TestNPServerServesFallbackWithWrongProtocol(t *testing.T) {
 	testutil.TestServerServesFallbackWithWrongProtocol(t, newServer)
 }

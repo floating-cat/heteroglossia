@@ -13,6 +13,14 @@ func TestSSClientServerConnection(t *testing.T) {
 	testutil.TestClientServerConnection(t, newClient, newServer)
 }
 
+func TestSSServerSpeaksFirst(t *testing.T) {
+	testutil.TestServerSpeaksFirst(t, newClient, newServer)
+}
+
+func TestSSClientWritesAfterFirstWriteDelay(t *testing.T) {
+	testutil.TestClientWritesAfterFirstWriteDelay(t, newClient, newServer)
+}
+
 func newClient(proxyNode *conf.ProxyNode) (transport.Client, error) {
 	return NewClient(proxyNode), nil
 }

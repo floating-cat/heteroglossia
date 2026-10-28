@@ -13,6 +13,14 @@ func TestSQClientServerConnection(t *testing.T) {
 	testutil.TestClientServerConnection(t, newClient, newServer)
 }
 
+func TestSQServerSpeaksFirst(t *testing.T) {
+	testutil.TestServerSpeaksFirst(t, newClient, newServer)
+}
+
+func TestSQClientWritesAfterFirstWriteDelay(t *testing.T) {
+	testutil.TestClientWritesAfterFirstWriteDelay(t, newClient, newServer)
+}
+
 func newClient(proxyNode *conf.ProxyNode) (transport.Client, error) {
 	return NewClient(proxyNode, false)
 }

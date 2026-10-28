@@ -34,6 +34,14 @@ var (
 	httpServerIdleTimeout         = 5 * time.Minute
 
 	quicMaxIdleTimeout = 60 * time.Second
+
+	// FirstWriteDelay is how long a carrier client waits for an initial
+	// payload before sending the auth info alone. In server-speaks-first
+	// protocols like MySQL and SMTP, clients read first and send nothing right
+	// away. If there is no write after this delay, the client would wait for
+	// the server while the carrier server waits for the client's first
+	// request, causing both to wait forever.
+	FirstWriteDelay = 100 * time.Millisecond
 )
 
 func NewHTTPClient(tr *http.Transport) *http.Client {

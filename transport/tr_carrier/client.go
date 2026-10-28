@@ -36,5 +36,12 @@ func (c *client) DialTCP(ctx context.Context, addr *transport.SocketAddress) (ne
 	if err != nil {
 		return nil, errors.Newf("fail to connect to the server %v: %.0w", c.serverHostWithPort, err)
 	}
+	// Finish the handshake here with a timeout instead of leaving it to the
+	// first read or write, which has none.
+	err = netutil.HandshakeTLS(ctx, tlsConn)
+	if err != nil {
+		_ = tlsConn.Close()
+		return nil, errors.Newf("fail to complete the TLS handshake with the server %v: %.0w", c.serverHostWithPort, err)
+	}
 	return newClientConn(tlsConn, addr, c.passwordHash), nil
 }

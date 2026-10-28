@@ -2,38 +2,61 @@ package tr_carrier
 
 import (
 	"bytes"
-	"io"
 	"net"
+	"sync"
+	"time"
 
 	"github.com/floating-cat/heteroglossia/transport"
 	"github.com/floating-cat/heteroglossia/transport/socks"
 	"github.com/floating-cat/heteroglossia/util/errors"
 	"github.com/floating-cat/heteroglossia/util/ioutil"
+	"github.com/floating-cat/heteroglossia/util/netutil"
 	pool "github.com/libp2p/go-buffer-pool"
 )
 
 type clientConn struct {
 	net.Conn
-	accessAddr           *transport.SocketAddress
-	passwordHash         [56]byte
-	hasWriteFirstPayload bool
+	accessAddr   *transport.SocketAddress
+	passwordHash [56]byte
+
+	writeOnce sync.Once
+	// firstWriteErr is the error from writing the first request, kept so later
+	// writes still report it when firstWriteTimer's write fails.
+	firstWriteErr error
+	// write the first request after firstWriteTimer expires because clients in
+	// some server-speaks-first protocols read first and send nothing right
+	// away.
+	firstWriteTimer *time.Timer
 }
 
 var _ net.Conn = (*clientConn)(nil)
-var _ io.ReaderFrom = (*clientConn)(nil)
-var _ io.WriterTo = (*clientConn)(nil)
 var _ ioutil.CloseWriter = (*clientConn)(nil)
 
 func newClientConn(conn net.Conn, accessAddr *transport.SocketAddress, passwordHash [56]byte) *clientConn {
-	return &clientConn{conn, accessAddr, passwordHash, false}
+	c := &clientConn{Conn: conn, accessAddr: accessAddr, passwordHash: passwordHash}
+	c.firstWriteTimer = time.AfterFunc(netutil.FirstWriteDelay, func() {
+		_, written, err := c.writeOptionalPayloadOnce(nil)
+		if written && err != nil {
+			_ = c.Conn.Close()
+		}
+	})
+	return c
 }
 
 func (c *clientConn) Write(p []byte) (n int, err error) {
-	if !c.hasWriteFirstPayload {
-		c.hasWriteFirstPayload = true
-		return c.writeClientFirstPayload(p)
+	n, written, err := c.writeOptionalPayloadOnce(p)
+	if written || err != nil {
+		return n, err
 	}
 	return c.Conn.Write(p)
+}
+
+func (c *clientConn) writeOptionalPayloadOnce(payload []byte) (n int, written bool, err error) {
+	c.writeOnce.Do(func() {
+		written = true
+		n, c.firstWriteErr = c.writeClientFirstPayload(payload)
+	})
+	return n, written, c.firstWriteErr
 }
 
 /*
@@ -62,38 +85,18 @@ func (c *clientConn) writeClientFirstPayload(payload []byte) (int, error) {
 	return n, errors.WithStack(err)
 }
 
-func (c *clientConn) ReadFrom(r io.Reader) (n int64, err error) {
-	var count int
-	if !c.hasWriteFirstPayload {
-		c.hasWriteFirstPayload = true
-		firstPayloadBs := pool.Get(ioutil.BufSize)
-
-		for {
-			count, err = r.Read(firstPayloadBs)
-			if err != nil && !errors.IsIoEof(err) {
-				pool.Put(firstPayloadBs)
-				return int64(count), err
-			}
-			if count > 0 || errors.IsIoEof(err) {
-				break
-			}
-		}
-		_, err = c.writeClientFirstPayload(firstPayloadBs[:count])
-		pool.Put(firstPayloadBs)
-		if err != nil {
-			return int64(count), err
-		}
-	}
-	n, err = io.Copy(c.Conn, r)
-	return n + int64(count), err
-}
-
-func (c *clientConn) WriteTo(w io.Writer) (n int64, err error) {
-	return io.Copy(w, c.Conn)
-}
-
 func (c *clientConn) CloseWrite() error {
+	// The server needs the write once even when there's no payload at all.
+	_, _, err := c.writeOptionalPayloadOnce(nil)
+	if err != nil {
+		return err
+	}
 	return ioutil.CloseWrite(c.Conn)
+}
+
+func (c *clientConn) Close() error {
+	c.firstWriteTimer.Stop()
+	return c.Conn.Close()
 }
 
 /*

@@ -47,18 +47,18 @@ func (c *conn) Write(p []byte) (n int, err error) {
 	return c.w.Write(p)
 }
 
-func (c *conn) Close() error {
-	if c.closeFunc == nil {
-		return nil
-	}
-	return c.closeFunc()
-}
-
 func (c *conn) CloseWrite() error {
 	if c.closeWrite == nil {
 		return nil
 	}
 	return c.closeWrite()
+}
+
+func (c *conn) Close() error {
+	if c.closeFunc == nil {
+		return nil
+	}
+	return c.closeFunc()
 }
 
 func (c *conn) LocalAddr() net.Addr {

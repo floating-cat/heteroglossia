@@ -22,8 +22,9 @@ func newStreamConn(stream *quic.Stream, conn *quic.Conn) *streamConn {
 	return &streamConn{Stream: stream, quicConn: conn}
 }
 
-func (c *streamConn) LocalAddr() net.Addr  { return c.quicConn.LocalAddr() }
-func (c *streamConn) RemoteAddr() net.Addr { return c.quicConn.RemoteAddr() }
+func (c *streamConn) CloseWrite() error {
+	return c.Stream.Close()
+}
 
 // Close shuts down both directions of the stream. quic.Stream.Close only closes
 // the send side and leaves reads pending, so we also cancel the receiver side
@@ -33,6 +34,5 @@ func (c *streamConn) Close() error {
 	return c.Stream.Close()
 }
 
-func (c *streamConn) CloseWrite() error {
-	return c.Stream.Close()
-}
+func (c *streamConn) LocalAddr() net.Addr  { return c.quicConn.LocalAddr() }
+func (c *streamConn) RemoteAddr() net.Addr { return c.quicConn.RemoteAddr() }

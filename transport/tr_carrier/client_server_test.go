@@ -13,6 +13,14 @@ func TestTRClientServerConnection(t *testing.T) {
 	testutil.TestClientServerConnection(t, newClient, newServer)
 }
 
+func TestTRServerSpeaksFirst(t *testing.T) {
+	testutil.TestServerSpeaksFirst(t, newClient, newServer)
+}
+
+func TestTRClientWritesAfterFirstWriteDelay(t *testing.T) {
+	testutil.TestClientWritesAfterFirstWriteDelay(t, newClient, newServer)
+}
+
 func TestTRServerServesFallbackWithWrongProtocol(t *testing.T) {
 	testutil.TestServerServesFallbackWithWrongProtocol(t, newServer)
 }

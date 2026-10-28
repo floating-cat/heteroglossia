@@ -2,6 +2,7 @@ package http
 
 import (
 	"bufio"
+	"context"
 	"io"
 	"net"
 	"net/http"
@@ -33,8 +34,8 @@ func TestHTTPServerSendsEachRequestToItsHost(t *testing.T) {
 		defer servers[name].Close()
 	}
 
-	proxyAddr := testutil.StartProxyServer(t, newServeFunc(&conf.HTTPSOCKSAuthInfo{}))
-	conn, err := net.Dial("tcp", proxyAddr)
+	serverAddr := testutil.StartTCPServerAndServe(t, newServeFunc(&conf.HTTPSOCKSAuthInfo{}))
+	conn, err := net.Dial("tcp", serverAddr.ToHostStr())
 	must.NoError(t, err)
 	defer func() {
 		_ = conn.Close()
@@ -62,8 +63,8 @@ func TestHTTPServerRelaysPipelinedRequests(t *testing.T) {
 	}))
 	defer server.Close()
 
-	proxyAddr := testutil.StartProxyServer(t, newServeFunc(&conf.HTTPSOCKSAuthInfo{}))
-	conn, err := net.Dial("tcp", proxyAddr)
+	serverAddr := testutil.StartTCPServerAndServe(t, newServeFunc(&conf.HTTPSOCKSAuthInfo{}))
+	conn, err := net.Dial("tcp", serverAddr.ToHostStr())
 	must.NoError(t, err)
 	defer func() {
 		_ = conn.Close()
@@ -89,8 +90,13 @@ func TestHTTPServerRelaysPipelinedRequests(t *testing.T) {
 // TestHTTPServerRepliesBadGatewayWhenDialFails checks that a client gets a
 // response even when the target can't be reached.
 func TestHTTPServerRepliesBadGatewayWhenDialFails(t *testing.T) {
-	proxyAddr := testutil.StartProxyServer(t, NewServer(&conf.HTTPSOCKSAuthInfo{}, reject.Client).Serve)
-	resp, err := newProxyClient(proxyAddr).Get("http://example.com/")
+	serverAddr := testutil.StartTCPServerAndServe(t, func(ctx context.Context, conn net.Conn) error {
+		// Don't check the error on the server side, because an error
+		// is expected when the connection is rejected.
+		_ = NewServer(&conf.HTTPSOCKSAuthInfo{}, reject.Client).Serve(ctx, conn)
+		return nil
+	})
+	resp, err := newProxyClient(serverAddr.ToHostStr()).Get("http://example.com/")
 	must.NoError(t, err)
 	_ = resp.Body.Close()
 	must.EqOp(t, http.StatusBadGateway, resp.StatusCode)
@@ -119,8 +125,8 @@ func TestHTTPServerRelaysResponseEndedByClose(t *testing.T) {
 		_, _ = io.WriteString(conn, "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\nhello")
 	}()
 
-	proxyAddr := testutil.StartProxyServer(t, newServeFunc(&conf.HTTPSOCKSAuthInfo{}))
-	resp, err := newProxyClient(proxyAddr).Get("http://" + ln.Addr().String())
+	serverAddr := testutil.StartTCPServerAndServe(t, newServeFunc(&conf.HTTPSOCKSAuthInfo{}))
+	resp, err := newProxyClient(serverAddr.ToHostStr()).Get("http://" + ln.Addr().String())
 	must.NoError(t, err)
 	defer func() {
 		_ = resp.Body.Close()

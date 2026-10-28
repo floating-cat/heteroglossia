@@ -3,8 +3,10 @@ package np_carrier
 import (
 	"cmp"
 	"context"
+	"io"
 	"net"
 	"net/http"
+	"sync/atomic"
 
 	"github.com/floating-cat/heteroglossia/conf"
 	"github.com/floating-cat/heteroglossia/transport"
@@ -101,11 +103,32 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	conn := newConn(r.Body, &flushWriter{w, rc}, padding, r.Body.Close, nil,
+	conn := &serverConn{conn: newConn(r.Body, &flushWriter{w, rc}, padding, r.Body.Close, r.Body.Close,
 		tcpStringAddr{netutil.JoinHostPort(s.host, s.port)}, tcpStringAddr{r.RemoteAddr},
-	)
+	)}
 	err = transport.ForwardTCP(r.Context(), targetAddr, conn, s.targetClient)
 	if err != nil && !errors.IsIoEof(err) {
 		log.InfoWithError("fail to forward the connection", err)
 	}
+}
+
+// serverConn is the server side of a CONNECT stream. A handler can't
+// half-close an HTTP/2 stream, so CloseWrite ends the whole stream once the
+// target finishes sending. It stops the read side early and reports io.EOF.
+type serverConn struct {
+	*conn
+	writeClosed atomic.Bool
+}
+
+func (c *serverConn) Read(p []byte) (int, error) {
+	n, err := c.conn.Read(p)
+	if err != nil && c.writeClosed.Load() {
+		err = io.EOF
+	}
+	return n, err
+}
+
+func (c *serverConn) CloseWrite() error {
+	c.writeClosed.Store(true)
+	return c.conn.CloseWrite()
 }
