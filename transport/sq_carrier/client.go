@@ -49,7 +49,7 @@ func (c *client) DialTCP(ctx context.Context, addr *transport.SocketAddress) (ne
 		return nil, err
 	}
 
-	stream, err := conn.OpenStream()
+	stream, err := conn.OpenStreamSync(ctx)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
@@ -95,7 +95,7 @@ func (c *client) authenticate(ctx context.Context, conn *quic.Conn) error {
 	default:
 		sentAs0RTT = true
 	}
-	err := c.sendAuthenticationCommand(conn)
+	err := c.sendAuthenticationCommand(ctx, conn)
 	rtt0Rejected := errors.Is(err, quic.Err0RTTRejected)
 	if err != nil && !rtt0Rejected {
 		return err
@@ -115,13 +115,13 @@ func (c *client) authenticate(ctx context.Context, conn *quic.Conn) error {
 		if err != nil {
 			return errors.WithStack(err)
 		}
-		return c.sendAuthenticationCommand(conn)
+		return c.sendAuthenticationCommand(ctx, conn)
 	}
 	return nil
 }
 
-func (c *client) sendAuthenticationCommand(conn *quic.Conn) error {
-	stream, err := conn.OpenStream()
+func (c *client) sendAuthenticationCommand(ctx context.Context, conn *quic.Conn) error {
+	stream, err := conn.OpenStreamSync(ctx)
 	if err != nil {
 		return errors.WithStack(err)
 	}
