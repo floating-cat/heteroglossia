@@ -85,12 +85,14 @@ func (store *DomainIPSetRulesQueryStore) queryDomainRulesByTag(tag string, consu
 		}
 	}
 
-	if !atLeastOneRow {
-		return errors.Newf("no related domain tag found when querying database")
-	}
+	// A failed read of rows also ends the loop early, so check for it before
+	// concluding that there's no row.
 	err = rows.Err()
 	if err != nil {
-		return err
+		return errors.WithStack(err)
+	}
+	if !atLeastOneRow {
+		return errors.Newf("no related domain tag found when querying database")
 	}
 	return nil
 }
@@ -130,12 +132,14 @@ func (store *DomainIPSetRulesQueryStore) queryIPSetRulesByTag(tag string, consum
 		}
 	}
 
-	if !atLeastOneRow {
-		return errors.Newf("no related IP set found when querying database")
-	}
+	// A failed read of rows also ends the loop early, so check for it before
+	// concluding that there's no row.
 	err = rows.Err()
 	if err != nil {
-		return err
+		return errors.WithStack(err)
+	}
+	if !atLeastOneRow {
+		return errors.Newf("no related IP set found when querying database")
 	}
 	return nil
 }
