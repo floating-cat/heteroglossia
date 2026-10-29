@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path"
+	"slices"
 	"sync"
 
 	"github.com/floating-cat/heteroglossia/conf"
@@ -15,13 +16,10 @@ import (
 	"github.com/floating-cat/heteroglossia/util/ioutil"
 	"github.com/floating-cat/heteroglossia/util/log"
 	"github.com/floating-cat/heteroglossia/util/osutil"
+	"golang.org/x/crypto/acme"
 )
 
 var (
-	tlsH2ClientConfigMap    = make(map[string]*tls.Config)
-	tlsH3ClientConfigMap    = make(map[string]*tls.Config)
-	tlsClientConfigMapMutex sync.Mutex
-
 	tlsH2ServerConfigMap    = make(map[string]*tls.Config)
 	tlsH3ServerConfigMap    = make(map[string]*tls.Config)
 	tlsServerConfigMapMutex sync.Mutex
@@ -29,25 +27,16 @@ var (
 	h2ALPN = []string{"h2", "http/1.1"}
 	h3ALPN = []string{"h3"}
 
-	tlsKeyLogFileRemovalOnce sync.Once
+	tlsKeyLogFile = sync.OnceValues(openTLSKeyLogFile)
 )
 
 const tlsKeyLogFilepath = "logs/tls_key.log"
 
+// TLSClientConfig returns a new config for TLS connections to host, which
+// trusts the certificate in tlsCustomCertFile instead of the system's root
+// certificates if it isn't empty.
 func TLSClientConfig(host string, tlsCustomCertFile string, tlsKeyLog bool, http3 bool) (*tls.Config, error) {
-	tlsClientConfigMapMutex.Lock()
-	defer tlsClientConfigMapMutex.Unlock()
 	var tlsConfig *tls.Config
-	var ok bool
-	if http3 {
-		tlsConfig, ok = tlsH3ClientConfigMap[host]
-	} else {
-		tlsConfig, ok = tlsH2ClientConfigMap[host]
-	}
-	if ok {
-		return tlsConfig, nil
-	}
-
 	if tlsCustomCertFile == "" {
 		tlsConfig = &tls.Config{ServerName: host}
 	} else {
@@ -75,37 +64,39 @@ func TLSClientConfig(host string, tlsCustomCertFile string, tlsKeyLog bool, http
 		}
 	}
 	if tlsKeyLog {
-		err := os.MkdirAll(path.Dir(tlsKeyLogFilepath), 0700)
+		tlsKeyLogFile, err := tlsKeyLogFile()
 		if err != nil {
-			return nil, errors.WithStack(err)
-		}
-		tlsKeyLogFile, err := os.OpenFile(tlsKeyLogFilepath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
-		if err != nil {
-			return nil, errors.WithStack(err)
+			return nil, err
 		}
 		tlsConfig.KeyLogWriter = tlsKeyLogFile
-
-		tlsKeyLogFileRemovalOnce.Do(func() {
-			osutil.RegisterProgramTerminationHandler(func() {
-				err := os.Remove(tlsKeyLogFilepath)
-				if err != nil {
-					log.WarnWithError("fail to remove the file", err, "path", tlsKeyLogFilepath)
-				}
-			})
-		})
 	}
-	tlsConfig.NextProtos = h2ALPN
-	tlsConfig.ClientSessionCache = tls.NewLRUClientSessionCache(0)
-	tlsH3Config := tlsConfig.Clone()
-	tlsH3Config.NextProtos = h3ALPN
-	tlsH3Config.ClientSessionCache = tls.NewLRUClientSessionCache(0)
-
-	tlsH2ClientConfigMap[host] = tlsConfig
-	tlsH3ClientConfigMap[host] = tlsH3Config
 	if http3 {
-		return tlsH3Config, nil
+		tlsConfig.NextProtos = h3ALPN
+	} else {
+		tlsConfig.NextProtos = h2ALPN
 	}
+	tlsConfig.ClientSessionCache = tls.NewLRUClientSessionCache(0)
 	return tlsConfig, nil
+}
+
+// openTLSKeyLogFile opens the file that the TLS keys are logged to, which is
+// removed when the program terminates.
+func openTLSKeyLogFile() (*os.File, error) {
+	err := os.MkdirAll(path.Dir(tlsKeyLogFilepath), 0700)
+	if err != nil {
+		return nil, errors.WithStack(err)
+	}
+	file, err := os.OpenFile(tlsKeyLogFilepath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
+	if err != nil {
+		return nil, errors.WithStack(err)
+	}
+	osutil.RegisterProgramTerminationHandler(func() {
+		err := os.Remove(tlsKeyLogFilepath)
+		if err != nil {
+			log.WarnWithError("fail to remove the file", err, "path", tlsKeyLogFilepath)
+		}
+	})
+	return file, nil
 }
 
 func TLSServerConfig(host string, tlsCertKeyPair *conf.TLSCertKeyPair, http3 bool) (*tls.Config, error) {
@@ -136,6 +127,11 @@ func TLSServerConfig(host string, tlsCertKeyPair *conf.TLSCertKeyPair, http3 boo
 		tlsConfig = &tls.Config{Certificates: []tls.Certificate{cert}}
 	}
 	tlsConfig.NextProtos = h2ALPN
+	if tlsCertKeyPair == nil {
+		// The connections of the tls-alpn-01 challenge, which autocert tries
+		// first, only offer this protocol, so their handshakes fail without it.
+		tlsConfig.NextProtos = slices.Concat(h2ALPN, []string{acme.ALPNProto})
+	}
 	tlsConfig.ClientSessionCache = tls.NewLRUClientSessionCache(0)
 	tlsH3Config := tlsConfig.Clone()
 	tlsH3Config.NextProtos = h3ALPN
