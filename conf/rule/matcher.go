@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/floating-cat/heteroglossia/util/errors"
+	"github.com/floating-cat/heteroglossia/util/netutil"
 	"github.com/gaissmai/bart"
 )
 
@@ -51,15 +52,23 @@ func (matcher *Matcher) SetupRulesData(rulesQueryStore *DomainIPSetRulesQuerySto
 		switch {
 		case strings.HasPrefix(rule, domainFullPrefix):
 			domain := strings.TrimPrefix(rule, domainFullPrefix)
+			err = validateDomainRule(domain)
+			if err != nil {
+				break
+			}
 			matcher.domainFullAndSuffixMatcher.addDomainFullRule(domain)
 
 		case strings.HasPrefix(rule, domainSuffixPrefix):
 			domain := strings.TrimPrefix(rule, domainSuffixPrefix)
+			err = validateDomainRule(domain)
+			if err != nil {
+				break
+			}
 			matcher.domainFullAndSuffixMatcher.addDomainSuffixRule(domain)
 
 		case strings.HasPrefix(rule, domainRegexPrefix):
 			domainRegex := strings.TrimPrefix(rule, domainRegexPrefix)
-			regex, err = regexp.Compile(domainRegex)
+			regex, err = compileDomainRegex(domainRegex)
 			if err != nil {
 				break
 			}
@@ -97,17 +106,25 @@ func (matcher *Matcher) SetupRulesData(rulesQueryStore *DomainIPSetRulesQuerySto
 			err = rulesQueryStore.queryDomainRulesByTag(domainTag, func(domainType domainType, domain string) error {
 				switch domainType {
 				case domainFull:
+					err := validateDomainRule(domain)
+					if err != nil {
+						return err
+					}
 					matcher.domainFullAndSuffixMatcher.addDomainFullRule(domain)
 				case domainSuffix:
+					err := validateDomainRule(domain)
+					if err != nil {
+						return err
+					}
 					matcher.domainFullAndSuffixMatcher.addDomainSuffixRule(domain)
 				case domainKeyword:
-					regex, err := regexp.Compile("^.*" + regexp.QuoteMeta(domain) + ".*$")
+					regex, err := regexp.Compile("^.*" + regexp.QuoteMeta(strings.ToLower(domain)) + ".*$")
 					if err != nil {
 						return err
 					}
 					domainRegexMatcher = append(domainRegexMatcher, *regex)
 				case domainRegex:
-					regex, err := regexp.Compile(domain)
+					regex, err := compileDomainRegex(domain)
 					if err != nil {
 						return err
 					}
@@ -127,11 +144,11 @@ func (matcher *Matcher) SetupRulesData(rulesQueryStore *DomainIPSetRulesQuerySto
 				return nil
 			})
 		default:
-			return errors.Newf("'match.[%v]' %q has an unknown prefix; valid prefixes are: %v",
+			return errors.Newf("'match.[%v]' (%q) has an unknown prefix; valid prefixes are: %v",
 				i+1, rule, strings.Join(allRulePrefixes, ", "))
 		}
 		if err != nil {
-			return errors.Newf("fail to parse 'match.[%v]' %q: %v", i+1, rule, err.Error())
+			return errors.Newf("fail to parse 'match.[%v]' (%q): %v", i+1, rule, err.Error())
 		}
 	}
 
@@ -141,7 +158,7 @@ func (matcher *Matcher) SetupRulesData(rulesQueryStore *DomainIPSetRulesQuerySto
 }
 
 func (matcher *Matcher) MatchDomain(domain string) bool {
-	domain = trimDomainRootDot(domain)
+	domain = strings.ToLower(trimDomainRootDot(domain))
 	if matcher.domainFullAndSuffixMatcher.match(domain) {
 		return true
 	}
@@ -167,6 +184,29 @@ func (matcher *Matcher) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	createdMatcher := newMatcher(matchRules)
 	*matcher = *createdMatcher
 	return nil
+}
+
+func validateDomainRule(domain string) error {
+	trimmed := trimDomainRootDot(domain)
+	if !netutil.IsHostname(trimmed) {
+		return errors.Newf("domain %q does not conform to RFC 1123", domain)
+	}
+	return nil
+}
+
+// compileDomainRegex compiles pattern to match domains regardless of case.
+func compileDomainRegex(pattern string) (*regexp.Regexp, error) {
+	regex, err := regexp.Compile("(?i)" + pattern)
+	if err != nil {
+		// Prefer the error for the pattern itself, which doesn't show the
+		// "(?i)" the user didn't write.
+		_, patternErr := regexp.Compile(pattern)
+		if patternErr != nil {
+			err = patternErr
+		}
+		return nil, errors.WithStack(err)
+	}
+	return regex, nil
 }
 
 // bart.Fast doesn't support IPv4-in-IPv6 addresses, so unmap them

@@ -3,15 +3,14 @@ package conf
 import (
 	"encoding/json/v2"
 	"fmt"
-	"net"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 
 	libRule "github.com/floating-cat/heteroglossia/conf/rule"
 	"github.com/floating-cat/heteroglossia/util/errors"
 	"github.com/floating-cat/heteroglossia/util/ioutil"
+	"github.com/floating-cat/heteroglossia/util/netutil"
 	"github.com/nobl9/govy/pkg/govy"
 	"github.com/nobl9/govy/pkg/rules"
 )
@@ -50,7 +49,7 @@ func Parse(configFilePath string, ruleDBFilePath string) (*Config, error) {
 
 func validate(config *Config) error {
 	var hostRule = govy.NewRule(func(host string) error {
-		if isIPOrHostname(host) {
+		if netutil.IsIPOrHostname(host) {
 			return nil
 		}
 		return govy.NewRuleError("must be a valid IP address or a hostname that follows RFC 1123", "host")
@@ -277,38 +276,4 @@ func joinIfRelative(basePath string, relativePath string) string {
 		return relativePath
 	}
 	return filepath.Join(basePath, relativePath)
-}
-
-// forked from https://github.com/go-playground/validator/pull/1562
-var hostnameRFC1123Regex = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$`)
-
-func isIPOrHostname(host string) bool {
-	if net.ParseIP(host) != nil {
-		return true
-	} else if isDottedDecimalIPv4(host) {
-		return false
-	}
-	return hostnameRFC1123Regex.MatchString(host)
-}
-
-func isDottedDecimalIPv4(s string) bool {
-	labels := 1
-	labelLen := 0
-
-	for _, c := range s {
-		switch {
-		case c == '.':
-			if labelLen == 0 {
-				return false
-			}
-			labels++
-			labelLen = 0
-		case c >= '0' && c <= '9':
-			labelLen++
-		default:
-			return false
-		}
-	}
-
-	return labels == 4 && labelLen > 0
 }

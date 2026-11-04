@@ -17,6 +17,7 @@ import (
 	"github.com/floating-cat/heteroglossia/util/ioutil"
 	"github.com/floating-cat/heteroglossia/util/netutil"
 	"github.com/floating-cat/heteroglossia/util/randutil"
+	"github.com/floating-cat/heteroglossia/util/tlsutil"
 	"github.com/shoenig/test/must"
 )
 
@@ -128,7 +129,7 @@ func TestServerServesFallbackWithWrongProtocol(t *testing.T, newServer newServer
 	hg := startTestServer(t, newServer)
 	addr := "https://" + netutil.JoinHostPort(hg.Host, hg.TLSPort)
 
-	tlsConfig, err := netutil.TLSClientConfig(hg.Host, hg.TLSCertKeyPair.CertFile, false, false)
+	tlsConfig, err := tlsutil.TLSClientConfig(hg.Host, hg.TLSCertKeyPair.CertFile, false, false)
 	must.NoError(t, err)
 	tr := netutil.NewHTTPTransport()
 	tr.TLSClientConfig = tlsConfig

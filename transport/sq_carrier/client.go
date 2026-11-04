@@ -13,6 +13,7 @@ import (
 	"github.com/floating-cat/heteroglossia/util/errors"
 	"github.com/floating-cat/heteroglossia/util/log"
 	"github.com/floating-cat/heteroglossia/util/netutil"
+	"github.com/floating-cat/heteroglossia/util/tlsutil"
 	pool "github.com/libp2p/go-buffer-pool"
 	"github.com/quic-go/quic-go"
 )
@@ -32,7 +33,7 @@ type client struct {
 var _ transport.Client = (*client)(nil)
 
 func NewClient(proxyNode *conf.ProxyNode, tlsKeyLog bool) (transport.Client, error) {
-	tlsConfig, err := netutil.TLSClientConfig(proxyNode.Host, proxyNode.TLSCustomCertFile, tlsKeyLog, true)
+	tlsConfig, err := tlsutil.TLSClientConfig(proxyNode.Host, proxyNode.TLSCustomCertFile, tlsKeyLog, true)
 	if err != nil {
 		return nil, err
 	}

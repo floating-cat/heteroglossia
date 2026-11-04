@@ -70,7 +70,7 @@ func (matcher domainFullAndSuffixMatcher) addDomainFullOrSuffixRule(domain strin
 }
 
 func (matcher domainFullAndSuffixMatcher) match(domain string) bool {
-	segments := strings.Split(strings.ToLower(domain), ".")
+	segments := strings.Split(domain, ".")
 	loopedDomainMatcher := matcher
 	var loopedSegment *domainSegments
 	for _, segment := range slices.Backward(segments) {

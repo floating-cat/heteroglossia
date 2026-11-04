@@ -7,6 +7,7 @@ import (
 	"github.com/floating-cat/heteroglossia/transport"
 	"github.com/floating-cat/heteroglossia/util/contextutil"
 	"github.com/floating-cat/heteroglossia/util/netutil"
+	"github.com/floating-cat/heteroglossia/util/tlsutil"
 	"github.com/quic-go/quic-go"
 )
 
@@ -34,7 +35,7 @@ func NewServer(hg *conf.Hg, targetClient transport.Client) transport.Server {
 }
 
 func (s *server) ListenAndServe(ctx context.Context) error {
-	tlsConfig, err := netutil.TLSServerConfig(s.host, s.tlsCertKeyPair, true)
+	tlsConfig, err := tlsutil.TLSServerConfig(s.host, s.tlsCertKeyPair, true)
 	if err != nil {
 		return err
 	}

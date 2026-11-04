@@ -16,6 +16,7 @@ import (
 	"github.com/floating-cat/heteroglossia/util/ioutil"
 	"github.com/floating-cat/heteroglossia/util/log"
 	"github.com/floating-cat/heteroglossia/util/netutil"
+	"github.com/floating-cat/heteroglossia/util/tlsutil"
 	pool "github.com/libp2p/go-buffer-pool"
 )
 
@@ -43,7 +44,7 @@ func NewServer(hg *conf.Hg, targetClient transport.Client, fallbackHttpServer *f
 }
 
 func (s *Server) ListenAndServe(ctx context.Context) error {
-	tlsConfig, err := netutil.TLSServerConfig(s.host, s.tlsCertKeyPair, false)
+	tlsConfig, err := tlsutil.TLSServerConfig(s.host, s.tlsCertKeyPair, false)
 	if err != nil {
 		return err
 	}
@@ -65,7 +66,7 @@ func (s *Server) serve(ctx context.Context, conn net.Conn) error {
 
 	authenticated, err := s.HasPasswordHash(bufReader)
 	if err != nil {
-		netutil.RespondToPlainHTTP(err)
+		tlsutil.RespondToPlainHTTP(err)
 		return err
 	}
 	if !authenticated {

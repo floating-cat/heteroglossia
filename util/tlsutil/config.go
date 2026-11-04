@@ -1,22 +1,24 @@
-package netutil
+package tlsutil
 
 import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
-	"io"
 	"os"
 	"path"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/floating-cat/heteroglossia/conf"
 	"github.com/floating-cat/heteroglossia/util/errors"
 	"github.com/floating-cat/heteroglossia/util/ioutil"
 	"github.com/floating-cat/heteroglossia/util/log"
+	"github.com/floating-cat/heteroglossia/util/netutil"
 	"github.com/floating-cat/heteroglossia/util/osutil"
 	"golang.org/x/crypto/acme"
+	"golang.org/x/crypto/acme/autocert"
 )
 
 var (
@@ -146,23 +148,18 @@ func TLSServerConfig(host string, tlsCertKeyPair *conf.TLSCertKeyPair, http3 boo
 	return tlsConfig, nil
 }
 
-// RespondToPlainHTTP replies the way net/http's HTTPS server does when err,
-// from a TLS handshake, shows that the client sent a plain HTTP request
-// instead. This is standard behavior for some HTTPS servers.
-func RespondToPlainHTTP(err error) {
-	var recordErr tls.RecordHeaderError
-	if errors.As(err, &recordErr) && recordErr.Conn != nil && tlsRecordHeaderLooksLikeHTTP(recordErr.RecordHeader) {
-		_, _ = io.WriteString(recordErr.Conn,
-			"HTTP/1.0 400 Bad Request\r\n\r\nClient sent an HTTP request to an HTTPS server.\n")
+func tlsConfigWithAutomatedCertificate(ctx context.Context, host string) *tls.Config {
+	certManager := autocert.Manager{
+		Prompt:      autocert.AcceptTOS,
+		Cache:       autocert.DirCache("certs"),
+		HostPolicy:  autocert.HostWhitelist(host),
+		RenewBefore: 10 * 24 * time.Hour,
 	}
-}
-
-// tlsRecordHeaderLooksLikeHTTP is a copy of the unexported function of the
-// same name in net/http.
-func tlsRecordHeaderLooksLikeHTTP(hdr [5]byte) bool {
-	switch string(hdr[:]) {
-	case "GET /", "HEAD ", "POST ", "PUT /", "OPTIO":
-		return true
-	}
-	return false
+	go func() {
+		err := netutil.ListenUnencryptedHTTPAndServe(ctx, ":80", certManager.HTTPHandler(nil))
+		if err != nil {
+			log.Fatal("fail to start a HTTP server for automatic renewing certificate", err)
+		}
+	}()
+	return &tls.Config{GetCertificate: certManager.GetCertificate}
 }

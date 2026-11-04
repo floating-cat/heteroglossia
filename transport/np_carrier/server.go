@@ -15,6 +15,7 @@ import (
 	"github.com/floating-cat/heteroglossia/util/errors"
 	"github.com/floating-cat/heteroglossia/util/log"
 	"github.com/floating-cat/heteroglossia/util/netutil"
+	"github.com/floating-cat/heteroglossia/util/tlsutil"
 )
 
 type Server struct {
@@ -43,7 +44,7 @@ func NewServer(hg *conf.Hg, targetClient transport.Client, fallbackHttpServer *f
 }
 
 func (s *Server) ListenAndServe(ctx context.Context) error {
-	tlsConfig, err := netutil.TLSServerConfig(s.host, s.tlsCertKeyPair, false)
+	tlsConfig, err := tlsutil.TLSServerConfig(s.host, s.tlsCertKeyPair, false)
 	if err != nil {
 		return err
 	}
