@@ -115,7 +115,7 @@ func (c *client) DialTCP(ctx context.Context, addr *transport.SocketAddr) (net.C
 	log.Info("routing",
 		contextutil.SourceTag, ctx.Value(contextutil.SourceTag),
 		contextutil.InboundTag, ctx.Value(contextutil.InboundTag),
-		contextutil.AccessTag, addr.ToHostStr(),
+		contextutil.AccessTag, addr.String(),
 		contextutil.PolicyTag, cmp.Or[any](ctx.Value(contextutil.PolicyTag), policy))
 	return nextClient.DialTCP(ctx, addr)
 }

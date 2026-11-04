@@ -115,7 +115,7 @@ func (s *Server) relay(ctx context.Context, clientConn net.Conn, clientConnBufRe
 	}()
 
 	for {
-		host := targetAddr.ToHostStr()
+		host := targetAddr.String()
 		if targetConn == nil || host != targetHost {
 			if targetConn != nil {
 				_ = targetConn.Close()

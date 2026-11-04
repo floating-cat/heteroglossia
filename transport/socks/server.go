@@ -38,13 +38,16 @@ const (
 
 	ConnectionCommandConnect byte = 1
 
-	connectionSucceeded           byte = 0
-	connectionCommandNotSupported byte = 7
-	connectionReserved            byte = 0
+	// https://www.rfc-editor.org/info/rfc1928/#section-6
+	connectionSucceeded                 byte = 0
+	connectionGeneralSOCKSServerFailure byte = 1
+	connectionCommandNotSupported       byte = 7
+	connectionAddrTypeNotSupported      byte = 8
+	connectionReserved                  byte = 0
 )
 
 /*
-https://www.rfc-editor.org/rfc/rfc1928
+https://www.rfc-editor.org/info/rfc1928/#section-3
 Client Hello
 
 Request
@@ -177,6 +180,7 @@ func readClientAuthUserPassword(r io.Reader) (userPassword *transport.UserPasswo
 }
 
 /*
+https://www.rfc-editor.org/info/rfc1928/#section-4
 Client Connection
 
 Request
@@ -195,18 +199,22 @@ Response
 */
 
 var (
-	// According to the rfc1928, we need to return the source address/port that
-	// SOCKS5 server used to connect to the target host, however, we just return
-	// dummy values here as these values are not useful to a client, and some
-	// SOCKS5 servers return the dummy values.
-	// https://stackoverflow.com/q/43013695
-	// https://stackoverflow.com/q/39990056
-	// https://stackoverflow.com/q/72753182
-	connectionCommandNotSupportedBytes = []byte{Version5, connectionCommandNotSupported, connectionReserved,
-		connectionAddressIPv4, 0, 0, 0, 0, 0, 0}
-	connectionSucceededBytes = []byte{Version5, connectionSucceeded, connectionReserved,
-		connectionAddressIPv4, 0, 0, 0, 0, 0, 0}
+	connectionCommandNotSupportedBytes = newConnectionReplyBytes(connectionCommandNotSupported)
+	connectionSucceededBytes           = newConnectionReplyBytes(connectionSucceeded)
 )
+
+// newConnectionReplyBytes returns the response with the reply code rep.
+//
+// According to the rfc1928, we need to return the source address/port that
+// SOCKS5 server used to connect to the target host, however, we just return
+// dummy values here as these values are not useful to a client, and some
+// SOCKS5 servers return the dummy values.
+// https://stackoverflow.com/q/43013695
+// https://stackoverflow.com/q/39990056
+// https://stackoverflow.com/q/72753182
+func newConnectionReplyBytes(rep byte) []byte {
+	return []byte{Version5, rep, connectionReserved, connectionAddressIPv4, 0, 0, 0, 0, 0, 0}
+}
 
 func (s *Server) handleClientConnectionRequest(ctx context.Context, conn net.Conn) error {
 	_, bs, err := ioutil.ReadN(conn, 3)
@@ -223,6 +231,13 @@ func (s *Server) handleClientConnectionRequest(ctx context.Context, conn net.Con
 
 	accessAddr, err := ReadSOCKSLikeAddr(conn)
 	if err != nil {
+		// Reply only when the address was read in full. A read error means
+		// the client stopped sending or the connection broke.
+		var addrErr *invalidAddrError
+		if errors.As(err, &addrErr) {
+			_, writeErr := conn.Write(newConnectionReplyBytes(addrErr.rep))
+			err = errors.Append(err, writeErr)
+		}
 		return err
 	}
 	_, err = conn.Write(connectionSucceededBytes)

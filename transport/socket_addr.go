@@ -41,12 +41,23 @@ func NewSocketAddrByIP(ip *netip.Addr, port uint16) *SocketAddr {
 	return addr
 }
 
-func NewSocketAddrByDomain(domain string, port uint16) *SocketAddr {
+// maxDomainLen is the longest domain that a SOCKS5-like address can hold, as
+// it stores the length of the domain in one byte.
+const maxDomainLen = 255
+
+func NewSocketAddrByDomain(domain string, port uint16) (*SocketAddr, error) {
+	if domain == "" {
+		return nil, errors.New("empty domain")
+	}
+	if len(domain) > maxDomainLen {
+		return nil, errors.Newf("the domain is longer than %v bytes", maxDomainLen)
+	}
+
 	addr := new(SocketAddr)
 	addr.Domain = domain
 	addr.Port = port
 	addr.AddrType = Domain
-	return addr
+	return addr, nil
 }
 
 // Host examples:
@@ -84,7 +95,7 @@ func hasPort(host string) bool {
 	return strings.LastIndexByte(host, ':') > strings.LastIndexByte(host, ']')
 }
 
-func (addr *SocketAddr) ToHostStr() string {
+func (addr *SocketAddr) String() string {
 	switch addr.AddrType {
 	case IPv4, IPv6:
 		return netutil.JoinHostPort(addr.IP.String(), addr.Port)
@@ -111,7 +122,7 @@ func newSocketAddrByHost(host string, port uint16, ipv6Required bool) (*SocketAd
 		if ipv6Required {
 			return nil, errors.Newf("require IPv6 address but found a domain: %v", host)
 		}
-		return NewSocketAddrByDomain(host, port), nil
+		return NewSocketAddrByDomain(host, port)
 	}
 
 	if ipv6Required && !ip.Is6() {

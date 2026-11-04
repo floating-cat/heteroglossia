@@ -35,7 +35,7 @@ func TestHTTPServerSendsEachRequestToItsHost(t *testing.T) {
 	}
 
 	serverAddr := testutil.StartTCPServerAndServe(t, newServeFunc(&transport.UserPassword{}))
-	conn, err := net.Dial("tcp", serverAddr.ToHostStr())
+	conn, err := net.Dial("tcp", serverAddr.String())
 	must.NoError(t, err)
 	defer func() {
 		_ = conn.Close()
@@ -64,7 +64,7 @@ func TestHTTPServerRelaysPipelinedRequests(t *testing.T) {
 	defer server.Close()
 
 	serverAddr := testutil.StartTCPServerAndServe(t, newServeFunc(&transport.UserPassword{}))
-	conn, err := net.Dial("tcp", serverAddr.ToHostStr())
+	conn, err := net.Dial("tcp", serverAddr.String())
 	must.NoError(t, err)
 	defer func() {
 		_ = conn.Close()
@@ -96,7 +96,7 @@ func TestHTTPServerRepliesBadGatewayWhenDialFails(t *testing.T) {
 		_ = NewServer(&transport.UserPassword{}, reject.Client).Serve(ctx, conn)
 		return nil
 	})
-	resp, err := newProxyClient(serverAddr.ToHostStr()).Get("http://example.com/")
+	resp, err := newProxyClient(serverAddr.String()).Get("http://example.com/")
 	must.NoError(t, err)
 	_ = resp.Body.Close()
 	must.EqOp(t, http.StatusBadGateway, resp.StatusCode)
@@ -126,7 +126,7 @@ func TestHTTPServerRelaysResponseEndedByClose(t *testing.T) {
 	}()
 
 	serverAddr := testutil.StartTCPServerAndServe(t, newServeFunc(&transport.UserPassword{}))
-	resp, err := newProxyClient(serverAddr.ToHostStr()).Get("http://" + ln.Addr().String())
+	resp, err := newProxyClient(serverAddr.String()).Get("http://" + ln.Addr().String())
 	must.NoError(t, err)
 	defer func() {
 		_ = resp.Body.Close()

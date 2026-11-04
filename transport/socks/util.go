@@ -46,6 +46,22 @@ func SOCKSLikeAddrSizeInBytes(addr *transport.SocketAddr) int {
 	}
 }
 
+// invalidAddrError is the error ReadSOCKSLikeAddr returns for an address that
+// it reads but can't use, unlike an error from reading. rep is the reply code
+// that the SOCKS server sends back for it.
+type invalidAddrError struct {
+	err error
+	rep byte
+}
+
+func (e *invalidAddrError) Error() string {
+	return e.err.Error()
+}
+
+func (e *invalidAddrError) Unwrap() error {
+	return e.err
+}
+
 func ReadSOCKSLikeAddr(r io.Reader) (*transport.SocketAddr, error) {
 	addressType, err := ioutil.Read1(r)
 	if err != nil {
@@ -73,7 +89,8 @@ func ReadSOCKSLikeAddr(r io.Reader) (*transport.SocketAddr, error) {
 			return nil, err
 		}
 	default:
-		return nil, errors.Newf("unknown address type %v", addressType)
+		err = errors.Newf("unknown address type %v", addressType)
+		return nil, &invalidAddrError{err, connectionAddrTypeNotSupported}
 	}
 	_, portBs, err := ioutil.ReadN(r, 2)
 	if err != nil {
@@ -84,7 +101,11 @@ func ReadSOCKSLikeAddr(r io.Reader) (*transport.SocketAddr, error) {
 	if ip != nil {
 		return transport.NewSocketAddrByIP(ip, port), nil
 	}
-	return transport.NewSocketAddrByDomain(domain, port), nil
+	addr, err := transport.NewSocketAddrByDomain(domain, port)
+	if err != nil {
+		return nil, &invalidAddrError{err, connectionGeneralSOCKSServerFailure}
+	}
+	return addr, nil
 }
 
 func WriteSOCKSLikeAddr(buf *bytes.Buffer, addr *transport.SocketAddr) {

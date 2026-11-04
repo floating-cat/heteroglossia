@@ -13,5 +13,5 @@ type client struct{}
 var Client transport.Client = new(client)
 
 func (*client) DialTCP(ctx context.Context, addr *transport.SocketAddr) (net.Conn, error) {
-	return netutil.DialTCP(ctx, addr.ToHostStr())
+	return netutil.DialTCP(ctx, addr.String())
 }

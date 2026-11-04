@@ -77,7 +77,7 @@ func (c *client) DialTCP(ctx context.Context, addr *transport.SocketAddr) (net.C
 		return nil, err
 	}
 
-	host := addr.ToHostStr()
+	host := addr.String()
 	pipeReader, pipeWriter := io.Pipe()
 	req := &http.Request{
 		Method: http.MethodConnect,

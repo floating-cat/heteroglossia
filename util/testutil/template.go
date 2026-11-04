@@ -202,7 +202,7 @@ func TestHTTPSOCKSServer(t *testing.T, proxyScheme string,
 				_ = newServeFunc(tt.serverUserPassword)(ctx, conn)
 				return nil
 			})
-			proxyURL := &url.URL{Scheme: proxyScheme, User: tt.clientUserInfo, Host: proxyAddr.ToHostStr()}
+			proxyURL := &url.URL{Scheme: proxyScheme, User: tt.clientUserInfo, Host: proxyAddr.String()}
 			resp, err := requestThroughProxy(proxyURL, tt.targetServer)
 			if err == nil {
 				_ = resp.Body.Close()
