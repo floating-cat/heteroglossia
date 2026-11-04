@@ -299,9 +299,6 @@ func (c *conn) readClientFirstPayload() (err error) {
 
 	// Copy the salt out of the pooled buffer because it is referenced later.
 	c.clientSalt = bytes.Clone(reqSaltWithFixedLenHeaderEncryptedBs[:c.saltSize])
-	if !c.serverSideSaltPool.checkAndAdd(string(c.clientSalt)) {
-		return errors.New("replay detected due to repeated salt found")
-	}
 	clientAEAD, err := aeadCipher(c.preSharedKey, c.clientSalt)
 	if err != nil {
 		return err
@@ -316,6 +313,11 @@ func (c *conn) readClientFirstPayload() (err error) {
 	reqVarLenHeaderLen, err := c.validateFixedHeaderAndReturnLen(reqFixedLenHeaderEncryptedBs)
 	if err != nil {
 		return err
+	}
+	// Check the salt only after the header is authenticated and its timestamp
+	// checked.
+	if !c.serverSideSaltPool.checkAndAdd(string(c.clientSalt)) {
+		return errors.New("replay detected due to repeated salt found")
 	}
 
 	reqVarLenHeaderEncryptedBs := pool.Get(reqVarLenHeaderLen + c.aeadOverhead)
