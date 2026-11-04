@@ -93,6 +93,7 @@ func openTLSKeyLogFile() (*os.File, error) {
 		return nil, errors.WithStack(err)
 	}
 	osutil.RegisterProgramTerminationHandler(func() {
+		_ = file.Close()
 		err := os.Remove(tlsKeyLogFilepath)
 		if err != nil {
 			log.WarnWithError("fail to remove the file", err, "path", tlsKeyLogFilepath)

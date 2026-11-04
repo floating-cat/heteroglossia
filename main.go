@@ -127,17 +127,18 @@ func selfRestart() {
 		log.Error("fail to get the current hg binary executable path", err)
 		return
 	}
-	// Windows does not support 'syscall.Exec'
+	// Windows does not support 'syscall.Exec', so start the new hg binary as a
+	// new process and exit without waiting for it.
 	if runtime.GOOS == "windows" {
 		cmd := exec.Command(executablePath, os.Args[1:]...)
 		cmd.Stdin = os.Stdin
 		cmd.Stdout = os.Stdout
 		cmd.Stderr = os.Stderr
-		cmd.Env = os.Environ()
 		netutil.StopAllServerListeners()
-		err = cmd.Run()
+		err = cmd.Start()
 		if err != nil {
-			log.InfoWithError("fail to start the new hg binary", errors.WithStack(err))
+			log.Error("fail to start the new hg binary", errors.WithStack(err))
+			osutil.Exit(1)
 		}
 		osutil.Exit(0)
 	}
