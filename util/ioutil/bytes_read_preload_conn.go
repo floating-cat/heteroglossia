@@ -3,6 +3,8 @@ package ioutil
 import (
 	"io"
 	"net"
+
+	"github.com/floating-cat/heteroglossia/util/errors"
 )
 
 type bytesReadPreloadConn struct {
@@ -31,9 +33,9 @@ func (c *bytesReadPreloadConn) Read(p []byte) (n int, err error) {
 
 func (c *bytesReadPreloadConn) readPreloadData(p []byte, w io.Writer) (int, error) {
 	if w != nil {
-		n, err := Write(w, c.preloadBs)
+		n, err := w.Write(c.preloadBs)
 		c.preloadBs = c.preloadBs[n:]
-		return n, err
+		return n, errors.WithStack(err)
 	}
 	n := copy(p, c.preloadBs)
 	preloadLen := len(c.preloadBs)

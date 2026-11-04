@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/floating-cat/heteroglossia/conf"
+	"github.com/floating-cat/heteroglossia/transport"
 	"github.com/floating-cat/heteroglossia/transport/direct"
 	"github.com/floating-cat/heteroglossia/util/testutil"
 )
@@ -18,7 +19,7 @@ func TestHTTPSOCKSServer(t *testing.T) {
 	})
 }
 
-func newServeFunc(authInfo *conf.HTTPSOCKSAuthInfo) testutil.ServeFunc {
-	httpSOCKS := &conf.HTTPSOCKS{Username: authInfo.Username, Password: authInfo.Password}
+func newServeFunc(userPassword *transport.UserPassword) testutil.ServeFunc {
+	httpSOCKS := &conf.HTTPSOCKS{Username: userPassword.Username, Password: userPassword.Password}
 	return NewServer(httpSOCKS, direct.Client).(*server).serve
 }

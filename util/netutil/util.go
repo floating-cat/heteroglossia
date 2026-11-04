@@ -13,7 +13,7 @@ const (
 )
 
 func JoinHostPort(host string, port uint16) string {
-	return net.JoinHostPort(host, strutil.ToA(port))
+	return net.JoinHostPort(host, strutil.Uint16ToA(port))
 }
 
 // hostnameRFC1123Regex was forked from https://github.com/go-playground/validator/pull/1562

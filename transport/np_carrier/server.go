@@ -11,6 +11,7 @@ import (
 	"github.com/floating-cat/heteroglossia/conf"
 	"github.com/floating-cat/heteroglossia/transport"
 	"github.com/floating-cat/heteroglossia/transport/fallback_http"
+	httpproxy "github.com/floating-cat/heteroglossia/transport/http"
 	"github.com/floating-cat/heteroglossia/util/contextutil"
 	"github.com/floating-cat/heteroglossia/util/errors"
 	"github.com/floating-cat/heteroglossia/util/log"
@@ -26,38 +27,38 @@ type Server struct {
 	tlsCertKeyPair *conf.TLSCertKeyPair
 
 	targetClient       transport.Client
-	fallbackHttpServer *fallback_http.Server
+	fallbackHTTPServer *fallback_http.Server
 }
 
 var _ transport.Server = (*Server)(nil)
 
-func NewServer(hg *conf.Hg, targetClient transport.Client, fallbackHttpServer *fallback_http.Server) *Server {
+func NewServer(hg *conf.Hg, targetClient transport.Client, fallbackHTTPServer *fallback_http.Server) *Server {
 	return &Server{
 		hg.ListenHost,
 		hg.Host,
 		hg.TLSPort,
-		basicAuthToken(hg.Password),
+		toBasicAuthToken(hg.Password),
 		hg.TLSCertKeyPair,
 		targetClient,
-		fallbackHttpServer,
+		fallbackHTTPServer,
 	}
 }
 
 func (s *Server) ListenAndServe(ctx context.Context) error {
-	tlsConfig, err := tlsutil.TLSServerConfig(s.host, s.tlsCertKeyPair, false)
+	tlsConfig, err := tlsutil.ServerConfig(s.host, s.tlsCertKeyPair, false)
 	if err != nil {
 		return err
 	}
 	return netutil.ListenTLSAndServe(ctx, netutil.JoinHostPort(s.listenHost, s.port), tlsConfig, s.newHTTPServer(ctx))
 }
 
-// Serve serves the connections accepted from ln until ln is closed. They must
-// be TLS connections that are either *tls.Conn or have finished their
-// handshakes and expose ConnectionState like *tls.Conn, so ALPN still picks
-// HTTP/2.
-func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
+// ServeListener serves the connections accepted from ln until ln is closed.
+// They must be TLS connections that are either *tls.Conn or have finished
+// their handshakes and expose ConnectionState like *tls.Conn, so ALPN still
+// picks HTTP/2.
+func (s *Server) ServeListener(ctx context.Context, ln net.Listener) error {
 	err := s.newHTTPServer(ctx).Serve(ln)
-	if errors.IsErrClosedOrContextCanceled(err) {
+	if errors.IsClosedOrCanceled(err) {
 		return nil
 	}
 	return errors.WithStack(err)
@@ -75,13 +76,13 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 	// NaiveProxy speaks HTTP/2, but a real web server answers HTTP/1.1 too, so
 	// HTTP/1.1 is accepted as well and always gets the fallback site.
 	if r.ProtoMajor != 2 ||
-		r.Method != http.MethodConnect || !basicAuthEqual(r.Header.Get(proxyAuthHeaderKey), s.authToken) {
-		s.fallbackHttpServer.ServeHTTP(w, r, cmp.Or(r.URL.Host, r.Host), "NaiveProxy carrier")
+		r.Method != http.MethodConnect || !httpproxy.HasValidProxyAuth(r, s.authToken) {
+		s.fallbackHTTPServer.ServeRequest(w, r, cmp.Or(r.URL.Host, r.Host), "NaiveProxy carrier")
 		return
 	}
 
 	// similar logic to transport/http/server/Serve
-	targetAddr, err := transport.ToSocketAddr(r.URL.Host, true, 0)
+	targetAddr, err := transport.ParseSocketAddr(r.URL.Host, true, 0)
 	if err != nil {
 		http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
 		return
@@ -108,7 +109,7 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 		tcpStringAddr{netutil.JoinHostPort(s.host, s.port)}, tcpStringAddr{r.RemoteAddr},
 	)}
 	err = transport.ForwardTCP(r.Context(), targetAddr, conn, s.targetClient)
-	if err != nil && !errors.IsIoEof(err) {
+	if err != nil && !errors.IsIoEOF(err) {
 		log.InfoWithError("fail to forward the connection", err)
 	}
 }

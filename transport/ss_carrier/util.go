@@ -37,7 +37,7 @@ func AuthPassword(password *conf.Password) string {
 
 func generateSalt(preSharedKey []byte) []byte {
 	saltSize := len(preSharedKey)
-	return randutil.RandNBytes(saltSize)
+	return randutil.Bytes(saltSize)
 }
 
 func aeadCipher(psk, salt []byte) (cipher.AEAD, error) {

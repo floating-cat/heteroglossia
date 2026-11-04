@@ -27,24 +27,24 @@ type Server struct {
 	tlsCertKeyPair     *conf.TLSCertKeyPair
 
 	targetClient       transport.Client
-	fallbackHttpServer *fallback_http.Server
+	fallbackHTTPServer *fallback_http.Server
 }
 
 var _ transport.Server = (*Server)(nil)
 
-func NewServer(hg *conf.Hg, targetClient transport.Client, fallbackHttpServer *fallback_http.Server) *Server {
+func NewServer(hg *conf.Hg, targetClient transport.Client, fallbackHTTPServer *fallback_http.Server) *Server {
 	return &Server{
 		netutil.JoinHostPort(hg.ListenHost, hg.TLSPort),
 		hg.Host,
 		toTrojanPasswordHash(hg.Password),
 		hg.TLSCertKeyPair,
 		targetClient,
-		fallbackHttpServer,
+		fallbackHTTPServer,
 	}
 }
 
 func (s *Server) ListenAndServe(ctx context.Context) error {
-	tlsConfig, err := tlsutil.TLSServerConfig(s.host, s.tlsCertKeyPair, false)
+	tlsConfig, err := tlsutil.ServerConfig(s.host, s.tlsCertKeyPair, false)
 	if err != nil {
 		return err
 	}
@@ -75,7 +75,7 @@ func (s *Server) serve(ctx context.Context, conn net.Conn) error {
 			return errors.WithStack(err)
 		}
 		//goland:noinspection GoResourceLeak
-		return s.fallbackHttpServer.Handle(ctx, ioutil.NewBytesReadPreloadConn(unreadBs, conn), "Trojan carrier")
+		return s.fallbackHTTPServer.Serve(ctx, ioutil.NewBytesReadPreloadConn(unreadBs, conn), "Trojan carrier")
 	}
 
 	return s.ServeAuthenticated(ctx, bufReader, conn)
@@ -96,7 +96,7 @@ func (s *Server) HasPasswordHash(r *bufio.Reader) (bool, error) {
 		var err error
 		header, err = r.Peek(i + 1)
 		if err != nil {
-			if errors.IsIoEof(err) {
+			if errors.IsIoEOF(err) {
 				return false, nil
 			}
 			return false, errors.WithStack(err)
@@ -137,7 +137,7 @@ func (s *Server) ServeAuthenticated(ctx context.Context, r *bufio.Reader, conn n
 	if commandType != socks.ConnectionCommandConnect {
 		return errors.Newf("unsupported command type %v", commandType)
 	}
-	accessAddr, err := socks.ReadSOCKS5Address(r)
+	accessAddr, err := socks.ReadSOCKSLikeAddr(r)
 	if err != nil {
 		return err
 	}

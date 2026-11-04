@@ -5,20 +5,20 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/floating-cat/heteroglossia/conf"
+	"github.com/floating-cat/heteroglossia/transport"
 	"github.com/floating-cat/heteroglossia/util/log"
 	"github.com/floating-cat/heteroglossia/util/netutil"
 	"github.com/floating-cat/heteroglossia/util/strutil"
 )
 
-func SetSystemProxy(host string, port uint16, authInfo *conf.HTTPSOCKSAuthInfo) (unsetProxy func()) {
-	gnomeHost, portStr := gvariantString(host), strutil.ToA(port)
+func SetSystemProxy(host string, port uint16, userPassword *transport.UserPassword) (unsetProxy func()) {
+	gnomeHost, portStr := gvariantString(host), strutil.Uint16ToA(port)
 	err := runAll(
 		gnomeProxySettingCmd("org.gnome.system.proxy.http", "host", gnomeHost),
 		gnomeProxySettingCmd("org.gnome.system.proxy.http", "port", portStr),
-		gnomeProxySettingCmd("org.gnome.system.proxy.http", "authentication-user", gvariantString(authInfo.Username)),
-		gnomeProxySettingCmd("org.gnome.system.proxy.http", "authentication-password", gvariantString(authInfo.Password)),
-		gnomeProxySettingCmd("org.gnome.system.proxy.http", "use-authentication", strconv.FormatBool(!authInfo.IsEmpty())),
+		gnomeProxySettingCmd("org.gnome.system.proxy.http", "authentication-user", gvariantString(userPassword.Username)),
+		gnomeProxySettingCmd("org.gnome.system.proxy.http", "authentication-password", gvariantString(userPassword.Password)),
+		gnomeProxySettingCmd("org.gnome.system.proxy.http", "use-authentication", strconv.FormatBool(!userPassword.IsEmpty())),
 		gnomeProxySettingCmd("org.gnome.system.proxy.https", "host", gnomeHost),
 		gnomeProxySettingCmd("org.gnome.system.proxy.https", "port", portStr),
 		gnomeProxySettingCmd("org.gnome.system.proxy.socks", "host", gnomeHost),
@@ -30,11 +30,11 @@ func SetSystemProxy(host string, port uint16, authInfo *conf.HTTPSOCKSAuthInfo) 
 	}
 
 	kdeProxyHostWithPort := netutil.JoinHostPort(host, port)
-	if !authInfo.IsEmpty() {
+	if !userPassword.IsEmpty() {
 		// There is a KDE bug where it fails to set a URL containing both
 		// authentication information and an IPv6 address (e.g.,
 		// http://username:password@[::1]:1080).
-		kdeProxyHostWithPort = url.UserPassword(authInfo.Username, authInfo.Password).String() + "@" + kdeProxyHostWithPort
+		kdeProxyHostWithPort = url.UserPassword(userPassword.Username, userPassword.Password).String() + "@" + kdeProxyHostWithPort
 	}
 	err = runAll(
 		kdeProxySettingCmd("ProxyType", "1"),

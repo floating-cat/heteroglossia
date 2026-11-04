@@ -10,13 +10,13 @@ import (
 )
 
 type Client interface {
-	DialTCP(ctx context.Context, addr *SocketAddress) (net.Conn, error)
+	DialTCP(ctx context.Context, addr *SocketAddr) (net.Conn, error)
 }
 
-func HTTPClientThroughRouter(client Client) *http.Client {
+func NewRoutedHTTPClient(client Client) *http.Client {
 	tr := netutil.NewHTTPTransport()
 	tr.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
-		addrStr, err := toSocketAddrFromNetworkAddr(ctx, network, addr)
+		addrStr, err := parseSocketAddrFromNetworkAddr(ctx, network, addr)
 		if err != nil {
 			return nil, err
 		}

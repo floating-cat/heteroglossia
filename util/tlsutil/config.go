@@ -34,10 +34,10 @@ var (
 
 const tlsKeyLogFilepath = "logs/tls_key.log"
 
-// TLSClientConfig returns a new config for TLS connections to host, which
+// NewClientConfig returns a new config for TLS connections to host, which
 // trusts the certificate in tlsCustomCertFile instead of the system's root
 // certificates if it isn't empty.
-func TLSClientConfig(host string, tlsCustomCertFile string, tlsKeyLog bool, http3 bool) (*tls.Config, error) {
+func NewClientConfig(host string, tlsCustomCertFile string, tlsKeyLog bool, http3 bool) (*tls.Config, error) {
 	var tlsConfig *tls.Config
 	if tlsCustomCertFile == "" {
 		tlsConfig = &tls.Config{ServerName: host}
@@ -101,7 +101,7 @@ func openTLSKeyLogFile() (*os.File, error) {
 	return file, nil
 }
 
-func TLSServerConfig(host string, tlsCertKeyPair *conf.TLSCertKeyPair, http3 bool) (*tls.Config, error) {
+func ServerConfig(host string, tlsCertKeyPair *conf.TLSCertKeyPair, http3 bool) (*tls.Config, error) {
 	tlsServerConfigMapMutex.Lock()
 	defer tlsServerConfigMapMutex.Unlock()
 
@@ -120,7 +120,7 @@ func TLSServerConfig(host string, tlsCertKeyPair *conf.TLSCertKeyPair, http3 boo
 		// Use context.Background() for reusing the same tls.Config for
 		// different server types, otherwise cancel one context can stop
 		// tls.Config used by others.
-		tlsConfig = tlsConfigWithAutomatedCertificate(context.Background(), host)
+		tlsConfig = newAutoCertConfig(context.Background(), host)
 	} else {
 		cert, err := tls.LoadX509KeyPair(tlsCertKeyPair.CertFile, tlsCertKeyPair.KeyFile)
 		if err != nil {
@@ -148,7 +148,7 @@ func TLSServerConfig(host string, tlsCertKeyPair *conf.TLSCertKeyPair, http3 boo
 	return tlsConfig, nil
 }
 
-func tlsConfigWithAutomatedCertificate(ctx context.Context, host string) *tls.Config {
+func newAutoCertConfig(ctx context.Context, host string) *tls.Config {
 	certManager := autocert.Manager{
 		Prompt:      autocert.AcceptTOS,
 		Cache:       autocert.DirCache("certs"),

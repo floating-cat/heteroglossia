@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/floating-cat/heteroglossia/conf"
 	"github.com/floating-cat/heteroglossia/transport"
 	"github.com/floating-cat/heteroglossia/util/contextutil"
 	"github.com/floating-cat/heteroglossia/util/errors"
@@ -17,14 +16,14 @@ import (
 )
 
 type Server struct {
-	authInfo     *conf.HTTPSOCKSAuthInfo
+	authToken    *string
 	targetClient transport.Client
 }
 
 var _ transport.Server = (*Server)(nil)
 
-func NewServer(authInfo *conf.HTTPSOCKSAuthInfo, targetClient transport.Client) *Server {
-	return &Server{authInfo, targetClient}
+func NewServer(userPassword *transport.UserPassword, targetClient transport.Client) *Server {
+	return &Server{toBasicAuthToken(userPassword), targetClient}
 }
 
 // https://www.mnot.net/blog/2011/07/11/what_proxies_must_do
@@ -51,7 +50,7 @@ func (s *Server) Serve(ctx context.Context, conn net.Conn) error {
 	}
 
 	isHTTPConnect := req.Method == http.MethodConnect
-	var targetAddr *transport.SocketAddress
+	var targetAddr *transport.SocketAddr
 	if isHTTPConnect {
 		// CONNECT uses a special form of request target, unique to this
 		// method, consisting of only the host and port number of the tunnel
@@ -60,7 +59,7 @@ func (s *Server) Serve(ctx context.Context, conn net.Conn) error {
 		// based on a URI reference that contains an authority component with
 		// an elided port.
 		// https://www.rfc-editor.org/info/rfc9110/#section-9.3.6
-		targetAddr, err = transport.ToSocketAddr(req.URL.Host, true, 0)
+		targetAddr, err = transport.ParseSocketAddr(req.URL.Host, true, 0)
 	} else {
 		// When making a request to a proxy, other than a CONNECT or
 		// server-wide OPTIONS request, a client MUST send the target URI in
@@ -71,22 +70,21 @@ func (s *Server) Serve(ctx context.Context, conn net.Conn) error {
 		// (if any) and instead replace it with the host information of the
 		// request-target.
 		// https://www.rfc-editor.org/info/rfc9112/#name-absolute-form
-		targetAddr, err = transport.ToSocketAddr(req.URL.Host, false, 80)
+		targetAddr, err = transport.ParseSocketAddr(req.URL.Host, false, 80)
 	}
 	if err != nil {
 		return errors.Append(err, httpError(conn, http.StatusBadRequest, nil))
 	}
-	if !s.authInfo.IsEmpty() {
-		username, password, ok := parse(req)
-		if !ok || s.authInfo.NotEqual2(username, password) {
+	if s.authToken != nil {
+		if !HasValidProxyAuth(req, *s.authToken) {
 			return errors.Append(errors.New("no authentication info, or incorrect username/password"),
 				httpError(conn, http.StatusProxyAuthRequired, http.Header{"Proxy-Authenticate": {"Basic"}}))
 		}
 	}
 	if isHTTPConnect {
-		err = ioutil.Write_(conn, connectSuccessBytes)
+		_, err = conn.Write(connectSuccessBytes)
 		if err != nil {
-			return err
+			return errors.WithStack(err)
 		}
 		unreadLen := connBufReader.Buffered()
 		unreadBs, err := connBufReader.Peek(unreadLen)
@@ -104,7 +102,7 @@ func (s *Server) Serve(ctx context.Context, conn net.Conn) error {
 // requests for different hosts over one connection, so relay dials again
 // whenever the host changes.
 func (s *Server) relay(ctx context.Context, clientConn net.Conn, clientConnBufReader *bufio.Reader,
-	req *http.Request, targetAddr *transport.SocketAddress) error {
+	req *http.Request, targetAddr *transport.SocketAddr) error {
 	buf := pool.Get(ioutil.BufSize)
 	defer pool.Put(buf)
 	var targetConn net.Conn
@@ -151,24 +149,16 @@ func (s *Server) relay(ctx context.Context, clientConn net.Conn, clientConnBufRe
 
 		req, err = http.ReadRequest(clientConnBufReader)
 		if err != nil {
-			if errors.IsIoEof(err) {
+			if errors.IsIoEOF(err) {
 				return nil
 			}
 			return errors.WithStack(err)
 		}
-		targetAddr, err = transport.ToSocketAddr(req.URL.Host, false, 80)
+		targetAddr, err = transport.ParseSocketAddr(req.URL.Host, false, 80)
 		if err != nil {
 			return errors.Append(err, httpError(clientConn, http.StatusBadRequest, nil))
 		}
 	}
-}
-
-func parse(r *http.Request) (username, password string, ok bool) {
-	auth := r.Header.Get("Proxy-Authorization")
-	if auth == "" {
-		return "", "", false
-	}
-	return parseBasicAuth(auth)
 }
 
 func removeHopByHopHeaders(header http.Header) {

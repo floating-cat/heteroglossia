@@ -15,6 +15,6 @@ const (
 
 var socksAddressType = [3]byte{connectionAddressIPv4, connectionAddressIPv6, connectionAddressDomain}
 
-func ReadSOCKS5Address(r io.Reader) (dest *transport.SocketAddress, err error) {
-	return transport.ReadAddressWithType(r, socksAddressType)
+func ReadSOCKSLikeAddr(r io.Reader) (dest *transport.SocketAddr, err error) {
+	return transport.ReadAddrWithType(r, socksAddressType)
 }

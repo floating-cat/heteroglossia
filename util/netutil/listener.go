@@ -41,7 +41,7 @@ func listenTCPAndAccept(ctx context.Context, addr string,
 	}()
 
 	err = listenHandler(ln)
-	if errors.IsErrClosedOrContextCanceled(err) {
+	if errors.IsClosedOrCanceled(err) {
 		return nil
 	}
 	return err
@@ -131,7 +131,7 @@ func ListenQUICEarlyAndServe(ctx context.Context, addr string, tlsConf *tls.Conf
 	for {
 		conn, err := ln.Accept(ctx)
 		if err != nil {
-			if errors.IsErrClosedOrContextCanceled(err) {
+			if errors.IsClosedOrCanceled(err) {
 				return nil
 			}
 			return errors.WithStack(err)

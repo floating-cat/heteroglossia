@@ -12,6 +12,7 @@ import (
 
 	"github.com/floating-cat/heteroglossia/conf"
 	"github.com/floating-cat/heteroglossia/transport"
+	httpproxy "github.com/floating-cat/heteroglossia/transport/http"
 	"github.com/floating-cat/heteroglossia/util/errors"
 	"github.com/floating-cat/heteroglossia/util/netutil"
 	"github.com/floating-cat/heteroglossia/util/tlsutil"
@@ -46,7 +47,7 @@ type clientConn struct {
 type dialedConnKey struct{}
 
 func NewClient(proxyNode *conf.ProxyNode, tlsKeyLog bool) (transport.Client, error) {
-	tlsConfig, err := tlsutil.TLSClientConfig(proxyNode.Host, proxyNode.TLSCustomCertFile, tlsKeyLog, false)
+	tlsConfig, err := tlsutil.NewClientConfig(proxyNode.Host, proxyNode.TLSCustomCertFile, tlsKeyLog, false)
 	if err != nil {
 		return nil, err
 	}
@@ -64,13 +65,13 @@ func NewClient(proxyNode *conf.ProxyNode, tlsKeyLog bool) (transport.Client, err
 	}
 	return &client{
 		serverHostWithPort: netutil.JoinHostPort(proxyNode.Host, proxyNode.TLSPort),
-		basicAuthToken:     basicAuthPrefix + basicAuthToken(proxyNode.Password),
+		basicAuthToken:     httpproxy.BasicAuthPrefix + toBasicAuthToken(proxyNode.Password),
 		tlsConfig:          tlsConfig,
 		transport:          tr,
 	}, nil
 }
 
-func (c *client) DialTCP(ctx context.Context, addr *transport.SocketAddress) (net.Conn, error) {
+func (c *client) DialTCP(ctx context.Context, addr *transport.SocketAddr) (net.Conn, error) {
 	clientConn, err := c.getConn(ctx)
 	if err != nil {
 		return nil, err
@@ -86,7 +87,7 @@ func (c *client) DialTCP(ctx context.Context, addr *transport.SocketAddress) (ne
 		Body:   pipeReader,
 	}
 	req = req.WithContext(ctx)
-	req.Header.Set(proxyAuthHeaderKey, c.basicAuthToken)
+	req.Header.Set(httpproxy.ProxyAuthHeaderKey, c.basicAuthToken)
 	req.Header.Set(paddingHeaderKey, generatePaddingHeader(true))
 
 	// The first CONNECT request to a server cannot use "Fast Open" to send
@@ -117,14 +118,14 @@ func (c *client) DialTCP(ctx context.Context, addr *transport.SocketAddress) (ne
 
 // fastOpen returns a conn right away without waiting for the CONNECT response,
 // so the payload follows the request instead of a round trip later.
-func (conn *clientConn) fastOpen(req *http.Request, host string, pipeWriter *io.PipeWriter) net.Conn {
+func (c *clientConn) fastOpen(req *http.Request, host string, pipeWriter *io.PipeWriter) net.Conn {
 	// Cancel the request if the client is closed before the response arrives.
 	ctx, cancel := context.WithCancel(req.Context())
 	req = req.WithContext(ctx)
 	body := &pendingBody{done: make(chan struct{})}
 	go func() {
 		defer close(body.done)
-		respBody, _, err := conn.connect(req, host)
+		respBody, _, err := c.connect(req, host)
 		body.rc, body.err = respBody, err
 	}()
 
@@ -134,12 +135,12 @@ func (conn *clientConn) fastOpen(req *http.Request, host string, pipeWriter *io.
 		_ = pipeWriter.Close()
 		return err
 	}
-	return newConn(body, pipeWriter, true, closeFunc, pipeWriter.Close, conn.localAddr, conn.remoteAddr)
+	return newConn(body, pipeWriter, true, closeFunc, pipeWriter.Close, c.localAddr, c.remoteAddr)
 }
 
 // connect sends the CONNECT request and waits for its response.
-func (conn *clientConn) connect(req *http.Request, host string) (io.ReadCloser, bool, error) {
-	resp, err := conn.clientConn.RoundTrip(req)
+func (c *clientConn) connect(req *http.Request, host string) (io.ReadCloser, bool, error) {
+	resp, err := c.clientConn.RoundTrip(req)
 	if err != nil {
 		return nil, false, errors.Newf("CONNECT request to %v failed: %.0w", host, err)
 	}
@@ -154,7 +155,7 @@ func (conn *clientConn) connect(req *http.Request, host string) (io.ReadCloser, 
 	// is enabled only if the padding header exists.
 	// https://github.com/klzgrad/naiveproxy#opt-in-of-padding-protocol
 	padding := resp.Header.Get(paddingHeaderKey) != ""
-	conn.padding.Store(padding)
+	c.padding.Store(padding)
 	return resp.Body, padding, nil
 }
 

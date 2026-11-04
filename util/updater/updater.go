@@ -19,7 +19,7 @@ import (
 	"github.com/floating-cat/heteroglossia/util/errors"
 )
 
-func needUpdateFile(filePath string, needUpdateInterval time.Duration) (bool, error) {
+func shouldUpdateFile(filePath string, needUpdateInterval time.Duration) (bool, error) {
 	fileInfo, err := os.Stat(filePath)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -111,7 +111,7 @@ func extractHgBinaryTarGz(tarGzFile *os.File, dstFilepath string) error {
 	tarReader := tar.NewReader(gzipReader)
 	for {
 		header, err := tarReader.Next()
-		if errors.IsIoEof(err) {
+		if errors.IsIoEOF(err) {
 			return errors.Newf("fail to find the %v binary in the downloaded compressed file %v",
 				hgBinaryName, tarGzFile.Name())
 		}

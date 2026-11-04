@@ -246,10 +246,7 @@ func validate(config *Config) error {
 	)
 
 	err := configValidator.Validate(config)
-	if err != nil {
-		return errors.WithStack(err)
-	}
-	return nil
+	return errors.WithStack(err)
 }
 
 func resolveAllFilePathsToConfigFolder(config *Config, configFileFolder string) {

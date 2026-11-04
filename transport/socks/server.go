@@ -6,7 +6,6 @@ import (
 	"net"
 	"slices"
 
-	"github.com/floating-cat/heteroglossia/conf"
 	"github.com/floating-cat/heteroglossia/transport"
 	"github.com/floating-cat/heteroglossia/util/contextutil"
 	"github.com/floating-cat/heteroglossia/util/errors"
@@ -15,14 +14,14 @@ import (
 )
 
 type Server struct {
-	authInfo     *conf.HTTPSOCKSAuthInfo
+	userPassword *transport.UserPassword
 	targetClient transport.Client
 }
 
 var _ transport.Server = (*Server)(nil)
 
-func NewServer(authInfo *conf.HTTPSOCKSAuthInfo, targetClient transport.Client) *Server {
-	return &Server{authInfo, targetClient}
+func NewServer(userPassword *transport.UserPassword, targetClient transport.Client) *Server {
+	return &Server{userPassword, targetClient}
 }
 
 const (
@@ -102,17 +101,17 @@ func (s *Server) handleClientHelloRequest(ctx context.Context, conn net.Conn) er
 	}
 
 	switch {
-	case s.authInfo.IsEmpty() && slices.Contains(methods, helloNoAuthRequired):
-		err = ioutil.Write_(conn, helloNoAuthBytes)
-	case !s.authInfo.IsEmpty() && slices.Contains(methods, helloUsernamePassword):
-		err = ioutil.Write_(conn, helloUsernamePasswordBytes)
+	case s.userPassword.IsEmpty() && slices.Contains(methods, helloNoAuthRequired):
+		_, err = errors.WithStack2(conn.Write(helloNoAuthBytes))
+	case !s.userPassword.IsEmpty() && slices.Contains(methods, helloUsernamePassword):
+		_, err = errors.WithStack2(conn.Write(helloUsernamePasswordBytes))
 		if err == nil {
 			err = s.handleClientAuthenticationRequest(conn)
 		}
 	default:
-		err = ioutil.Write_(conn, helloNoAcceptableMethodsBytes)
+		_, err = conn.Write(helloNoAcceptableMethodsBytes)
 		if err != nil {
-			return err
+			return errors.WithStack(err)
 		}
 		err = errors.New("unsupported or no acceptable methods")
 	}
@@ -145,18 +144,19 @@ var authUsernamePasswordSuccessBytes = []byte{authUsernamePasswordVersion, authU
 var authUsernamePasswordFailureBytes = []byte{authUsernamePasswordVersion, authUsernamePasswordFailure}
 
 func (s *Server) handleClientAuthenticationRequest(conn net.Conn) error {
-	authInfoFromRequest, err := readClientAuthUsernamePassword(conn)
+	userPasswordFromReq, err := readClientAuthUserPassword(conn)
 	if err != nil {
 		return err
 	}
-	if s.authInfo.NotEqual(authInfoFromRequest) {
-		err = ioutil.Write_(conn, authUsernamePasswordFailureBytes)
+	if !s.userPassword.Equal(userPasswordFromReq) {
+		_, err = conn.Write(authUsernamePasswordFailureBytes)
 		return errors.Append(errors.New("incorrect username or password"), err)
 	}
-	return ioutil.Write_(conn, authUsernamePasswordSuccessBytes)
+	_, err = conn.Write(authUsernamePasswordSuccessBytes)
+	return errors.WithStack(err)
 }
 
-func readClientAuthUsernamePassword(r io.Reader) (authInfo *conf.HTTPSOCKSAuthInfo, err error) {
+func readClientAuthUserPassword(r io.Reader) (userPassword *transport.UserPassword, err error) {
 	version, err := ioutil.Read1(r)
 	if err != nil {
 		return
@@ -167,12 +167,12 @@ func readClientAuthUsernamePassword(r io.Reader) (authInfo *conf.HTTPSOCKSAuthIn
 		return
 	}
 
-	authInfo = &conf.HTTPSOCKSAuthInfo{}
-	authInfo.Username, err = ioutil.ReadStringByUint8(r)
+	userPassword = &transport.UserPassword{}
+	userPassword.Username, err = ioutil.ReadStringByUint8(r)
 	if err != nil {
 		return
 	}
-	authInfo.Password, err = ioutil.ReadStringByUint8(r)
+	userPassword.Password, err = ioutil.ReadStringByUint8(r)
 	return
 }
 
@@ -217,17 +217,17 @@ func (s *Server) handleClientConnectionRequest(ctx context.Context, conn net.Con
 		return errors.Newf("SOCKS%v protocol is not supported, only SOCKS5 is supported", bs[0])
 	}
 	if bs[1] != ConnectionCommandConnect {
-		err = ioutil.Write_(conn, connectionCommandNotSupportedBytes)
+		_, err = conn.Write(connectionCommandNotSupportedBytes)
 		return errors.Append(errors.Newf("the command type %v is not supported, only command type 0x01 is supported", bs[1]), err)
 	}
 
-	accessAddr, err := ReadSOCKS5Address(conn)
+	accessAddr, err := ReadSOCKSLikeAddr(conn)
 	if err != nil {
 		return err
 	}
-	err = ioutil.Write_(conn, connectionSucceededBytes)
+	_, err = conn.Write(connectionSucceededBytes)
 	if err != nil {
-		return err
+		return errors.WithStack(err)
 	}
 	return transport.ForwardTCP(ctx, accessAddr, conn, s.targetClient)
 }

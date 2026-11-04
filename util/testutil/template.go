@@ -22,7 +22,7 @@ import (
 )
 
 type newClientFunc func(proxyNode *conf.ProxyNode) (transport.Client, error)
-type newServerFunc func(hg *conf.Hg, targetClient transport.Client, fallbackHttpServer *fallback_http.Server) transport.Server
+type newServerFunc func(hg *conf.Hg, targetClient transport.Client, fallbackHTTPServer *fallback_http.Server) transport.Server
 
 func TestClientServerConnection(t *testing.T, newClient newClientFunc, newServer newServerFunc) {
 	t.Helper()
@@ -32,7 +32,7 @@ func TestClientServerConnection(t *testing.T, newClient newClientFunc, newServer
 
 	targetServer := startHTTPServer()
 	defer targetServer.Close()
-	httpClient := transport.HTTPClientThroughRouter(client)
+	httpClient := transport.NewRoutedHTTPClient(client)
 	testRequestSuccess(t, httpClient, targetServer.URL)
 }
 
@@ -83,7 +83,7 @@ func TestClientWritesAfterFirstWriteDelay(t *testing.T, newClient newClientFunc,
 
 	// Larger than a Shadowsocks chunk, so the payload spans several of them.
 	payload := make([]byte, 200_000)
-	randutil.RandBytes(payload)
+	randutil.Fill(payload)
 	writeErr := make(chan error, 1)
 	go func() {
 		_, err := conn.Write(payload)
@@ -129,7 +129,7 @@ func TestServerServesFallbackWithWrongProtocol(t *testing.T, newServer newServer
 	hg := startTestServer(t, newServer)
 	addr := "https://" + netutil.JoinHostPort(hg.Host, hg.TLSPort)
 
-	tlsConfig, err := tlsutil.TLSClientConfig(hg.Host, hg.TLSCertKeyPair.CertFile, false, false)
+	tlsConfig, err := tlsutil.NewClientConfig(hg.Host, hg.TLSCertKeyPair.CertFile, false, false)
 	must.NoError(t, err)
 	tr := netutil.NewHTTPTransport()
 	tr.TLSClientConfig = tlsConfig
@@ -164,7 +164,7 @@ type ServeFunc func(ctx context.Context, conn net.Conn) error
 // which speaks the protocol of proxyScheme, forwards a request only when the
 // client sends the authentication info the server requires.
 func TestHTTPSOCKSServer(t *testing.T, proxyScheme string,
-	newServeFunc func(authInfo *conf.HTTPSOCKSAuthInfo) ServeFunc) {
+	newServeFunc func(userPassword *transport.UserPassword) ServeFunc) {
 	t.Helper()
 	httpServer := startHTTPServer()
 	defer httpServer.Close()
@@ -173,36 +173,36 @@ func TestHTTPSOCKSServer(t *testing.T, proxyScheme string,
 	httpsServer := startHTTPSServer()
 	defer httpsServer.Close()
 
-	noAuthInfo := &conf.HTTPSOCKSAuthInfo{}
-	authInfo := &conf.HTTPSOCKSAuthInfo{Username: "username", Password: "password"}
+	emptyUserPassword := &transport.UserPassword{}
+	userPassword := &transport.UserPassword{Username: "username", Password: "password"}
 	user := url.UserPassword("username", "password")
 	wrongUser := url.UserPassword("username", "password1")
 	tests := []struct {
-		name         string
-		serverAuth   *conf.HTTPSOCKSAuthInfo
-		clientUser   *url.Userinfo
-		targetServer *httptest.Server
+		name               string
+		serverUserPassword *transport.UserPassword
+		clientUserInfo     *url.Userinfo
+		targetServer       *httptest.Server
 		// socksErr is the error a SOCKS5 client gets when the server rejects
 		// it, and is empty when the server accepts it. An HTTP client gets a
 		// 407 response instead.
 		socksErr string
 	}{
-		{"no auth", noAuthInfo, nil, httpServer, ""},
-		{"unneeded auth", noAuthInfo, user, httpServer, ""},
-		{"correct auth", authInfo, user, httpServer, ""},
-		{"correct auth with HTTPS", authInfo, user, httpsServer, ""},
-		{"missing auth", authInfo, nil, httpServer, "no acceptable authentication methods"},
-		{"wrong auth", authInfo, wrongUser, httpServer, "username/password authentication failed"},
+		{"no auth", emptyUserPassword, nil, httpServer, ""},
+		{"unneeded auth", emptyUserPassword, user, httpServer, ""},
+		{"correct auth", userPassword, user, httpServer, ""},
+		{"correct auth with HTTPS", userPassword, user, httpsServer, ""},
+		{"missing auth", userPassword, nil, httpServer, "no acceptable authentication methods"},
+		{"wrong auth", userPassword, wrongUser, httpServer, "username/password authentication failed"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			proxyAddr := StartTCPServerAndServe(t, func(ctx context.Context, conn net.Conn) error {
 				// Don't check the error on the server side, because an error
 				// is expected when auth fails in this test.
-				_ = newServeFunc(tt.serverAuth)(ctx, conn)
+				_ = newServeFunc(tt.serverUserPassword)(ctx, conn)
 				return nil
 			})
-			proxyURL := &url.URL{Scheme: proxyScheme, User: tt.clientUser, Host: proxyAddr.ToHostStr()}
+			proxyURL := &url.URL{Scheme: proxyScheme, User: tt.clientUserInfo, Host: proxyAddr.ToHostStr()}
 			resp, err := requestThroughProxy(proxyURL, tt.targetServer)
 			if err == nil {
 				_ = resp.Body.Close()

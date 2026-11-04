@@ -23,7 +23,9 @@ var New = xerrors.New
 // Newf("access denied: %v: %w", "404", ErrReadError)
 var Newf = xerrors.Newf
 
-var WithStack = xerrors.New
+func WithStack(err error) error {
+	return xerrors.New(err)
+}
 
 func WithStack2[T any](t T, err error) (T, error) {
 	return t, xerrors.New(err)
@@ -35,11 +37,11 @@ var Is = errors.Is
 
 var As = errors.As
 
-func IsIoEof(err error) bool {
+func IsIoEOF(err error) bool {
 	return errors.Is(err, io.EOF)
 }
 
-func IsErrClosedOrContextCanceled(err error) bool {
+func IsClosedOrCanceled(err error) bool {
 	return errors.Is(err, net.ErrClosed) || errors.Is(err, http.ErrServerClosed) || errors.Is(err, context.Canceled)
 }
 

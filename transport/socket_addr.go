@@ -15,7 +15,7 @@ import (
 	"github.com/floating-cat/heteroglossia/util/strutil"
 )
 
-type SocketAddress struct {
+type SocketAddr struct {
 	IP     *netip.Addr
 	Domain string
 	Port   uint16
@@ -31,8 +31,8 @@ const (
 	Domain AddrType = 3
 )
 
-func NewSocketAddressByIP(ip *netip.Addr, port uint16) *SocketAddress {
-	addr := new(SocketAddress)
+func NewSocketAddrByIP(ip *netip.Addr, port uint16) *SocketAddr {
+	addr := new(SocketAddr)
 	addr.IP = ip
 	addr.Port = port
 
@@ -44,8 +44,8 @@ func NewSocketAddressByIP(ip *netip.Addr, port uint16) *SocketAddress {
 	return addr
 }
 
-func NewSocketAddressByDomain(domain string, port uint16) *SocketAddress {
-	addr := new(SocketAddress)
+func NewSocketAddrByDomain(domain string, port uint16) *SocketAddr {
+	addr := new(SocketAddr)
 	addr.Domain = domain
 	addr.Port = port
 	addr.AddrType = Domain
@@ -59,7 +59,7 @@ func NewSocketAddressByDomain(domain string, port uint16) *SocketAddress {
 //  |  1   | Variable |    2     |
 //  +------+----------+----------+
 
-func ReadAddressWithType(r io.Reader, addressTypeBs [3]byte) (*SocketAddress, error) {
+func ReadAddrWithType(r io.Reader, addressTypeBs [3]byte) (*SocketAddr, error) {
 	addressType, err := ioutil.Read1(r)
 	if err != nil {
 		return nil, err
@@ -95,9 +95,9 @@ func ReadAddressWithType(r io.Reader, addressTypeBs [3]byte) (*SocketAddress, er
 
 	port := binary.BigEndian.Uint16(portBs)
 	if ip != nil {
-		return NewSocketAddressByIP(ip, port), nil
+		return NewSocketAddrByIP(ip, port), nil
 	}
-	return NewSocketAddressByDomain(domain, port), nil
+	return NewSocketAddrByDomain(domain, port), nil
 }
 
 // Host examples:
@@ -109,13 +109,13 @@ func ReadAddressWithType(r io.Reader, addressTypeBs [3]byte) (*SocketAddress, er
 // example.com
 // example.com:80
 
-func ToSocketAddr(host string, requirePort bool, defaultPort uint16) (*SocketAddress, error) {
+func ParseSocketAddr(host string, requirePort bool, defaultPort uint16) (*SocketAddr, error) {
 	if len(host) == 0 || strings.HasPrefix(host, ":") {
 		return nil, errors.New("empty host")
 	}
 
 	if !requirePort && !hasPort(host) {
-		host += ":" + strutil.ToA(defaultPort)
+		host += ":" + strutil.Uint16ToA(defaultPort)
 	}
 
 	hostWithoutPort, portStr, err := net.SplitHostPort(host)
@@ -126,7 +126,7 @@ func ToSocketAddr(host string, requirePort bool, defaultPort uint16) (*SocketAdd
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
-	return toSocketAddr(hostWithoutPort, uint16(port), host[0] == '[')
+	return newSocketAddrByHost(hostWithoutPort, uint16(port), host[0] == '[')
 }
 
 // Same as hasPort in net/http: an IPv6 host has a port only if a colon follows
@@ -135,7 +135,7 @@ func hasPort(host string) bool {
 	return strings.LastIndexByte(host, ':') > strings.LastIndexByte(host, ']')
 }
 
-func (addr *SocketAddress) ToHostStr() string {
+func (addr *SocketAddr) ToHostStr() string {
 	switch addr.AddrType {
 	case IPv4, IPv6:
 		return netutil.JoinHostPort(addr.IP.String(), addr.Port)
@@ -144,7 +144,7 @@ func (addr *SocketAddress) ToHostStr() string {
 	}
 }
 
-func toSocketAddrFromNetworkAddr(ctx context.Context, network, host string) (*SocketAddress, error) {
+func parseSocketAddrFromNetworkAddr(ctx context.Context, network, host string) (*SocketAddr, error) {
 	host, portStr, err := net.SplitHostPort(host)
 	if err != nil {
 		return nil, errors.WithStack(err)
@@ -153,20 +153,20 @@ func toSocketAddrFromNetworkAddr(ctx context.Context, network, host string) (*So
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
-	return toSocketAddr(host, uint16(port), false)
+	return newSocketAddrByHost(host, uint16(port), false)
 }
 
-func toSocketAddr(host string, port uint16, ipv6Required bool) (*SocketAddress, error) {
+func newSocketAddrByHost(host string, port uint16, ipv6Required bool) (*SocketAddr, error) {
 	ip, err := netip.ParseAddr(host)
 	if err != nil {
 		if ipv6Required {
 			return nil, errors.Newf("require IPv6 address but found a domain: %v", host)
 		}
-		return NewSocketAddressByDomain(host, port), nil
+		return NewSocketAddrByDomain(host, port), nil
 	}
 
 	if ipv6Required && !ip.Is6() {
 		return nil, errors.Newf("require IPv6 address but found %v", host)
 	}
-	return NewSocketAddressByIP(&ip, port), nil
+	return NewSocketAddrByIP(&ip, port), nil
 }

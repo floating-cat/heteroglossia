@@ -21,7 +21,7 @@ type client struct {
 var _ transport.Client = (*client)(nil)
 
 func NewClient(proxyNode *conf.ProxyNode, tlsKeyLog bool) (transport.Client, error) {
-	tlsConfig, err := tlsutil.TLSClientConfig(proxyNode.Host, proxyNode.TLSCustomCertFile, tlsKeyLog, false)
+	tlsConfig, err := tlsutil.NewClientConfig(proxyNode.Host, proxyNode.TLSCustomCertFile, tlsKeyLog, false)
 	if err != nil {
 		return nil, err
 	}
@@ -32,7 +32,7 @@ func NewClient(proxyNode *conf.ProxyNode, tlsKeyLog bool) (transport.Client, err
 	}, nil
 }
 
-func (c *client) DialTCP(ctx context.Context, addr *transport.SocketAddress) (net.Conn, error) {
+func (c *client) DialTCP(ctx context.Context, addr *transport.SocketAddr) (net.Conn, error) {
 	tlsConn, err := netutil.DialTLS(ctx, c.serverHostWithPort, c.tlsConfig)
 	if err != nil {
 		return nil, errors.Newf("fail to connect to the server %v: %.0w", c.serverHostWithPort, err)

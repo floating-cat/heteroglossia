@@ -1,23 +1,12 @@
 package np_carrier
 
 import (
-	"crypto/subtle"
 	"encoding/base64"
 	"math/rand/v2"
-	"strings"
 
 	"github.com/floating-cat/heteroglossia/conf"
 	"github.com/floating-cat/heteroglossia/util/passwordutil"
 )
-
-func basicAuthEqual(header string, authToken string) bool {
-	// auth scheme is case-insensitive
-	// https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Proxy-Authorization#auth-scheme
-	if len(header) < len(basicAuthPrefix) || !strings.EqualFold(header[:len(basicAuthPrefix)], basicAuthPrefix) {
-		return false
-	}
-	return subtle.ConstantTimeCompare([]byte(header[len(basicAuthPrefix):]), []byte(authToken)) == 1
-}
 
 const (
 	// The CONNECT request and response frames are too short and too uncommon.
@@ -63,7 +52,7 @@ func generatePaddingHeader(request bool) string {
 	return string(buf)
 }
 
-func basicAuthToken(password *conf.Password) string {
+func toBasicAuthToken(password *conf.Password) string {
 	return base64.StdEncoding.EncodeToString([]byte(passwordutil.DefaultUsername + ":" + AuthPassword(password)))
 }
 

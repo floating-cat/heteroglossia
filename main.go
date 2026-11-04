@@ -72,13 +72,13 @@ func main() {
 				}
 			}()
 		}
-		fallbackHttpServer, err := fallback_http.Start(ctx, hg, routerClient)
+		fallbackHTTPServer, err := fallback_http.StartServer(ctx, hg, routerClient)
 		if err != nil {
 			log.Fatal("fail to start the fallback HTTP server", err)
 		}
 		// TLS and QUIC ports are always non-empty, so there's no need to check them.
 		go func() {
-			server := tr_np_carrier.NewServer(hg, routerClient, fallbackHttpServer)
+			server := tr_np_carrier.NewServer(hg, routerClient, fallbackHTTPServer)
 			err := server.ListenAndServe(ctx)
 			if err != nil {
 				log.Fatal("fail to start the Trojan/NaiveProxy server", err)
@@ -104,7 +104,7 @@ func main() {
 
 	if config.Misc.HgBinaryAutoUpdate {
 		go updater.StartUpdateCron(func() {
-			success, latestVersion, err := updater.UpdateHgBinary(transport.HTTPClientThroughRouter(routerClient))
+			success, latestVersion, err := updater.UpdateHgBinary(transport.NewRoutedHTTPClient(routerClient))
 			if err != nil {
 				log.WarnWithError("fail to update the hg binary", err)
 			}

@@ -12,7 +12,5 @@ const (
 	maxOriginalPayloadSize = 65535
 	firstPaddings          = 8
 
-	proxyAuthHeaderKey = "Proxy-Authorization"
-	paddingHeaderKey   = "Padding"
-	basicAuthPrefix    = "Basic "
+	paddingHeaderKey = "Padding"
 )

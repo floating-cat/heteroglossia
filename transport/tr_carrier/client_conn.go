@@ -16,7 +16,7 @@ import (
 
 type clientConn struct {
 	net.Conn
-	accessAddr   *transport.SocketAddress
+	accessAddr   *transport.SocketAddr
 	passwordHash [56]byte
 
 	writeOnce sync.Once
@@ -32,7 +32,7 @@ type clientConn struct {
 var _ net.Conn = (*clientConn)(nil)
 var _ ioutil.CloseWriter = (*clientConn)(nil)
 
-func newClientConn(conn net.Conn, accessAddr *transport.SocketAddress, passwordHash [56]byte) *clientConn {
+func newClientConn(conn net.Conn, accessAddr *transport.SocketAddr, passwordHash [56]byte) *clientConn {
 	c := &clientConn{Conn: conn, accessAddr: accessAddr, passwordHash: passwordHash}
 	c.firstWriteTimer = time.AfterFunc(netutil.FirstWriteDelay, func() {
 		_, written, err := c.writeOptionalPayloadOnce(nil)
@@ -108,11 +108,11 @@ SOCKS5-like request
 +-----+------+----------+----------+
 */
 
-func socksLikeRequestSizeInBytes(addr *transport.SocketAddress) int {
+func socksLikeRequestSizeInBytes(addr *transport.SocketAddr) int {
 	return 1 + socks.SOCKSLikeAddrSizeInBytes(addr)
 }
 
-func writeSOCKSLikeConnectionCommandRequest(buf *bytes.Buffer, addr *transport.SocketAddress) {
+func writeSOCKSLikeConnectionCommandRequest(buf *bytes.Buffer, addr *transport.SocketAddr) {
 	buf.WriteByte(socks.ConnectionCommandConnect)
 	socks.WriteSOCKSLikeAddr(buf, addr)
 }

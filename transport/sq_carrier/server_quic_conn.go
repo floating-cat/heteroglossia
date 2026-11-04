@@ -43,7 +43,7 @@ func (c *serverQUICConn) handleStreams(conn *quic.Conn) {
 	for {
 		stream, err := conn.AcceptStream(c.ctx)
 		if err != nil {
-			if !errors.IsErrClosedOrContextCanceled(err) {
+			if !errors.IsClosedOrCanceled(err) {
 				log.InfoWithError("fail to accept a QUIC stream", errors.WithStack(err))
 			}
 			return
@@ -118,7 +118,7 @@ func (c *serverQUICConn) waitForAuthAndHandshake() error {
 }
 
 func (c *serverQUICConn) handleTCPConnectCommand(stream *quic.Stream) error {
-	accessAddr, err := socks.ReadSOCKS5Address(stream)
+	accessAddr, err := socks.ReadSOCKSLikeAddr(stream)
 	if err != nil {
 		return err
 	}

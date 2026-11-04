@@ -28,11 +28,11 @@ type server struct {
 var _ transport.Server = (*server)(nil)
 
 func NewServer(httpSOCKS *conf.HTTPSOCKS, targetClient transport.Client) transport.Server {
-	authInfo := httpSOCKS.ToHTTPSOCKSAuthInfo()
+	userPassword := httpSOCKS.ToUserPassword()
 	return &server{
 		httpSOCKS,
-		http.NewServer(authInfo, targetClient),
-		socks.NewServer(authInfo, targetClient),
+		http.NewServer(userPassword, targetClient),
+		socks.NewServer(userPassword, targetClient),
 		targetClient,
 	}
 }
@@ -53,7 +53,9 @@ func (s *server) ListenAndServe(ctx context.Context) error {
 	return netutil.ListenTCPAndServeWithListenerCallback(ctx, addr, connHandler, func(net.Listener) {
 		if s.httpSOCKS.SystemProxy {
 			log.Info("setting the system proxy")
-			unsetProxyFunc := proxy.SetSystemProxy(cmp.Or(s.httpSOCKS.ListenHost, netutil.IPv4Localhost), s.httpSOCKS.Port, s.httpSOCKS.ToHTTPSOCKSAuthInfo())
+			unsetProxyFunc := proxy.SetSystemProxy(
+				cmp.Or(s.httpSOCKS.ListenHost, netutil.IPv4Localhost),
+				s.httpSOCKS.Port, s.httpSOCKS.ToUserPassword())
 			if unsetProxyFunc != nil {
 				unsetProxy = func() {
 					if hasUnsetProxy.CompareAndSwap(false, true) {

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	libRule "github.com/floating-cat/heteroglossia/conf/rule"
+	"github.com/floating-cat/heteroglossia/transport"
 	"github.com/floating-cat/heteroglossia/util/errors"
 )
 
@@ -38,8 +39,8 @@ func (httpSOCKS *HTTPSOCKS) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	return json.UnmarshalDecode(dec, httpSOCKSAlias)
 }
 
-func (httpSOCKS *HTTPSOCKS) ToHTTPSOCKSAuthInfo() *HTTPSOCKSAuthInfo {
-	return &HTTPSOCKSAuthInfo{Username: httpSOCKS.Username, Password: httpSOCKS.Password}
+func (httpSOCKS *HTTPSOCKS) ToUserPassword() *transport.UserPassword {
+	return &transport.UserPassword{Username: httpSOCKS.Username, Password: httpSOCKS.Password}
 }
 
 type Hg struct {

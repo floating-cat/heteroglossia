@@ -14,6 +14,6 @@ var Client transport.Client = new(client)
 
 var rejectedErr = errors.New("rejected")
 
-func (*client) DialTCP(_ context.Context, _ *transport.SocketAddress) (net.Conn, error) {
+func (*client) DialTCP(_ context.Context, _ *transport.SocketAddr) (net.Conn, error) {
 	return nil, rejectedErr
 }

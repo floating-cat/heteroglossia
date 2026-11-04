@@ -35,7 +35,7 @@ func NewServer(hg *conf.Hg, targetClient transport.Client) transport.Server {
 }
 
 func (s *server) ListenAndServe(ctx context.Context) error {
-	tlsConfig, err := tlsutil.TLSServerConfig(s.host, s.tlsCertKeyPair, true)
+	tlsConfig, err := tlsutil.ServerConfig(s.host, s.tlsCertKeyPair, true)
 	if err != nil {
 		return err
 	}

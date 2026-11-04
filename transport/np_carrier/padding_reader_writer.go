@@ -106,7 +106,7 @@ type paddingWriter struct {
 
 func (pw *paddingWriter) Write(p []byte) (int, error) {
 	if pw.count >= firstPaddings {
-		return pw.w.Write(p)
+		return errors.WithStack2(pw.w.Write(p))
 	}
 
 	n := 0

@@ -51,14 +51,14 @@ func NewClient(routing *conf.Routing, outbounds map[string]*conf.ProxyNode,
 		tlsKeyLog:      tlsKeyLog,
 		carrierClients: make(map[string]transport.Client),
 	}
-	router.httpClient = transport.HTTPClientThroughRouter(router)
+	router.httpClient = transport.NewRoutedHTTPClient(router)
 	if autoUpdateRuleFiles {
 		go updater.StartUpdateCron(router.updateRouting)
 	}
 	return router
 }
 
-func (c *client) DialTCP(ctx context.Context, addr *transport.SocketAddress) (net.Conn, error) {
+func (c *client) DialTCP(ctx context.Context, addr *transport.SocketAddr) (net.Conn, error) {
 	var policy string
 	if c.routing != nil {
 		c.routingRWMutex.RLock()
@@ -82,7 +82,7 @@ func (c *client) DialTCP(ctx context.Context, addr *transport.SocketAddress) (ne
 			// within domain types in the SOCKS protocol.
 			ip, err := netip.ParseAddr(addr.Domain)
 			if err == nil {
-				addr = transport.NewSocketAddressByIP(&ip, addr.Port)
+				addr = transport.NewSocketAddrByIP(&ip, addr.Port)
 				goto matchAgain
 			}
 		}

@@ -33,7 +33,7 @@ type client struct {
 var _ transport.Client = (*client)(nil)
 
 func NewClient(proxyNode *conf.ProxyNode, tlsKeyLog bool) (transport.Client, error) {
-	tlsConfig, err := tlsutil.TLSClientConfig(proxyNode.Host, proxyNode.TLSCustomCertFile, tlsKeyLog, true)
+	tlsConfig, err := tlsutil.NewClientConfig(proxyNode.Host, proxyNode.TLSCustomCertFile, tlsKeyLog, true)
 	if err != nil {
 		return nil, err
 	}
@@ -44,7 +44,7 @@ func NewClient(proxyNode *conf.ProxyNode, tlsKeyLog bool) (transport.Client, err
 	}, nil
 }
 
-func (c *client) DialTCP(ctx context.Context, addr *transport.SocketAddress) (net.Conn, error) {
+func (c *client) DialTCP(ctx context.Context, addr *transport.SocketAddr) (net.Conn, error) {
 	conn, err := c.getQUICConn(ctx)
 	if err != nil {
 		return nil, err
@@ -96,7 +96,7 @@ func (c *client) authenticate(ctx context.Context, conn *quic.Conn) error {
 	default:
 		sentAs0RTT = true
 	}
-	err := c.sendAuthenticationCommand(ctx, conn)
+	err := c.sendAuthCommand(ctx, conn)
 	rtt0Rejected := errors.Is(err, quic.Err0RTTRejected)
 	if err != nil && !rtt0Rejected {
 		return err
@@ -116,12 +116,12 @@ func (c *client) authenticate(ctx context.Context, conn *quic.Conn) error {
 		if err != nil {
 			return errors.WithStack(err)
 		}
-		return c.sendAuthenticationCommand(ctx, conn)
+		return c.sendAuthCommand(ctx, conn)
 	}
 	return nil
 }
 
-func (c *client) sendAuthenticationCommand(ctx context.Context, conn *quic.Conn) error {
+func (c *client) sendAuthCommand(ctx context.Context, conn *quic.Conn) error {
 	stream, err := conn.OpenStreamSync(ctx)
 	if err != nil {
 		return errors.WithStack(err)
@@ -140,7 +140,7 @@ func (c *client) sendAuthenticationCommand(ctx context.Context, conn *quic.Conn)
 	return errors.WithStack(err)
 }
 
-func (c *client) sendTCPConnectCommand(stream *quic.Stream, addr *transport.SocketAddress) error {
+func (c *client) sendTCPConnectCommand(stream *quic.Stream, addr *transport.SocketAddr) error {
 	tcpConnectCmdBs := pool.Get(1 + 1 + socks.SOCKSLikeAddrSizeInBytes(addr))
 	defer pool.Put(tcpConnectCmdBs)
 	tcpConnectCmdBuf := bytes.NewBuffer(tcpConnectCmdBs[:0])

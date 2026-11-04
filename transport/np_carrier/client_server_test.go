@@ -33,6 +33,6 @@ func newClient(proxyNode *conf.ProxyNode) (transport.Client, error) {
 	return NewClient(proxyNode, false)
 }
 
-func newServer(hg *conf.Hg, targetClient transport.Client, fallbackHttpServer *fallback_http.Server) transport.Server {
-	return NewServer(hg, targetClient, fallbackHttpServer)
+func newServer(hg *conf.Hg, targetClient transport.Client, fallbackHTTPServer *fallback_http.Server) transport.Server {
+	return NewServer(hg, targetClient, fallbackHTTPServer)
 }

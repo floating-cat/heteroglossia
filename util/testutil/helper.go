@@ -33,11 +33,11 @@ func startTestServer(t *testing.T, newServer newServerFunc) *conf.Hg {
 	serverErr := make(chan error, 1)
 	go func() {
 		targetClient := direct.Client
-		fallbackHttpServer, err := fallback_http.Start(ctx, hg, targetClient)
+		fallbackHTTPServer, err := fallback_http.StartServer(ctx, hg, targetClient)
 		if err != nil {
 			serverErr <- err
 		} else {
-			server := newServer(hg, targetClient, fallbackHttpServer)
+			server := newServer(hg, targetClient, fallbackHTTPServer)
 			serverErr <- server.ListenAndServe(ctx)
 		}
 	}()
@@ -62,7 +62,7 @@ func startHTTPSServer() *httptest.Server {
 	return httptest.NewTLSServer(noContentHandler)
 }
 
-func startTCPStringServer(t *testing.T, s string) *transport.SocketAddress {
+func startTCPStringServer(t *testing.T, s string) *transport.SocketAddr {
 	return StartTCPServerAndServe(t, func(ctx context.Context, conn net.Conn) error {
 		_, err := io.WriteString(conn, s)
 		return err
@@ -71,7 +71,7 @@ func startTCPStringServer(t *testing.T, s string) *transport.SocketAddress {
 
 // startTCPEchoServer starts a TCP server that echoes back what it receives
 // until the client closes its write side.
-func startTCPEchoServer(t *testing.T) *transport.SocketAddress {
+func startTCPEchoServer(t *testing.T) *transport.SocketAddr {
 	return StartTCPServerAndServe(t, func(ctx context.Context, conn net.Conn) error {
 		_, err := io.Copy(conn, conn)
 		return err
@@ -81,7 +81,7 @@ func startTCPEchoServer(t *testing.T) *transport.SocketAddress {
 // StartTCPServerAndServe starts a TCP server that serves a single connection
 // with serve, and returns its address. The test fails if serve returns an
 // error.
-func StartTCPServerAndServe(t *testing.T, serve ServeFunc) *transport.SocketAddress {
+func StartTCPServerAndServe(t *testing.T, serve ServeFunc) *transport.SocketAddr {
 	t.Helper()
 	ln, err := net.Listen("tcp", netutil.IPv4LocalhostAnyPort)
 	must.NoError(t, err)
@@ -114,7 +114,7 @@ func StartTCPServerAndServe(t *testing.T, serve ServeFunc) *transport.SocketAddr
 		}
 	})
 
-	socketAddr, err := transport.ToSocketAddr(ln.Addr().String(), true, 0)
+	socketAddr, err := transport.ParseSocketAddr(ln.Addr().String(), true, 0)
 	must.NoError(t, err)
 	return socketAddr
 }

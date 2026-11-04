@@ -22,7 +22,7 @@ import (
 
 type conn struct {
 	*net.TCPConn
-	accessAddr   *transport.SocketAddress
+	accessAddr   *transport.SocketAddr
 	preSharedKey []byte
 
 	clientSalt  []byte
@@ -54,7 +54,7 @@ var _ io.ReaderFrom = (*conn)(nil)
 var _ io.WriterTo = (*conn)(nil)
 var _ ioutil.CloseWriter = (*conn)(nil)
 
-func newClientConn(tcpConn *net.TCPConn, accessAddr *transport.SocketAddress,
+func newClientConn(tcpConn *net.TCPConn, accessAddr *transport.SocketAddr,
 	preSharedKey []byte, salt []byte, aeadOverhead int) *conn {
 	c := &conn{TCPConn: tcpConn, accessAddr: accessAddr,
 		preSharedKey: preSharedKey, clientSalt: salt, saltSize: len(salt), aeadOverhead: aeadOverhead,
@@ -157,7 +157,7 @@ func (c *conn) writeClientFirstPayload(payload []byte) error {
 	socks.WriteSOCKSLikeAddr(reqVarLenHeaderBuf, c.accessAddr)
 	reqVarLenHeaderBuf.Write(binary.BigEndian.AppendUint16(reqVarLenHeaderBuf.AvailableBuffer(), uint16(paddingLen)))
 	padding := reqVarLenHeaderBuf.AvailableBuffer()[:paddingLen]
-	_ = randutil.RandBytes(padding)
+	_ = randutil.Fill(padding)
 	reqVarLenHeaderBuf.Write(padding)
 	reqVarLenHeaderBuf.Write(payload)
 
@@ -211,7 +211,7 @@ func (c *conn) Read(p []byte) (n int, err error) {
 	}
 	n, err = c.readOrWriteTo(p, nil)
 	// Callers like io.ReadAll only take a bare io.EOF as the end.
-	if errors.IsIoEof(err) {
+	if errors.IsIoEOF(err) {
 		err = io.EOF
 	}
 	return n, err
@@ -225,12 +225,12 @@ func (c *conn) readOrWriteTo(b []byte, w io.Writer) (n int, err error) {
 
 	if len(c.readerBuf) != 0 {
 		if w != nil {
-			n, err = ioutil.Write(w, c.readerBuf)
+			n, err = w.Write(c.readerBuf)
 		} else {
 			n = copy(b, c.readerBuf)
 		}
 		c.readerBuf = c.readerBuf[n:]
-		return n, err
+		return n, errors.WithStack(err)
 	}
 
 	// Stream chunk
@@ -270,7 +270,7 @@ func (c *conn) readServerFirstPayload(b []byte, w io.Writer) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	respPayloadLen, err := c.validateFixedHeaderAndReturnLen(respFixedLenHeaderEncryptedBs)
+	respPayloadLen, err := c.validateFixedLenHeader(respFixedLenHeaderEncryptedBs)
 	if err != nil {
 		return 0, err
 	}
@@ -310,13 +310,13 @@ func (c *conn) readClientFirstPayload() (err error) {
 	if err != nil {
 		return err
 	}
-	reqVarLenHeaderLen, err := c.validateFixedHeaderAndReturnLen(reqFixedLenHeaderEncryptedBs)
+	reqVarLenHeaderLen, err := c.validateFixedLenHeader(reqFixedLenHeaderEncryptedBs)
 	if err != nil {
 		return err
 	}
 	// Check the salt only after the header is authenticated and its timestamp
 	// checked.
-	if !c.serverSideSaltPool.checkAndAdd(string(c.clientSalt)) {
+	if !c.serverSideSaltPool.addIfAbsent(string(c.clientSalt)) {
 		return errors.New("replay detected due to repeated salt found")
 	}
 
@@ -331,7 +331,7 @@ func (c *conn) readClientFirstPayload() (err error) {
 		return err
 	}
 	reqVarLenHeaderReader := bytes.NewBuffer(reqVarLenHeaderEncryptedBs[:reqVarLenHeaderLen])
-	accessAddr, err := socks.ReadSOCKS5Address(reqVarLenHeaderReader)
+	accessAddr, err := socks.ReadSOCKSLikeAddr(reqVarLenHeaderReader)
 	if err != nil {
 		return err
 	}
@@ -370,7 +370,7 @@ func (c *conn) copyReadPayloadEncrypted(b []byte, w io.Writer, payloadLen int) (
 	}
 	payloadBs := payloadEncryptedBs[:payloadLen]
 	if w != nil {
-		return ioutil.Write(w, payloadBs)
+		return errors.WithStack2(w.Write(payloadBs))
 	}
 	n := copy(b, payloadBs)
 	if n < payloadLen {
@@ -410,7 +410,7 @@ func (c *conn) putFixedLenHeader(bs []byte, length int) []byte {
 	return bs[:lenStart+lenFieldSize]
 }
 
-func (c *conn) validateFixedHeaderAndReturnLen(fixedLenHeaderBs []byte) (int, error) {
+func (c *conn) validateFixedLenHeader(fixedLenHeaderBs []byte) (int, error) {
 	var streamHeaderType byte = clientStreamHeaderType
 	lenStart := typeWithTimestampSize
 	if c.isClient {
@@ -455,7 +455,7 @@ func (c *conn) ReadFrom(r io.Reader) (n int64, err error) {
 			werr = c.writePayloadChunk(maxPayloadReadBs, count)
 		}
 		if err != nil || werr != nil {
-			if errors.IsIoEof(err) {
+			if errors.IsIoEOF(err) {
 				err = nil
 			}
 			return n, errors.Append(errors.WithStack(err), werr)
@@ -495,7 +495,7 @@ func (c *conn) WriteTo(w io.Writer) (n int64, err error) {
 		count, err := c.readOrWriteTo(nil, w)
 		n += int64(count)
 		if err != nil {
-			if errors.IsIoEof(err) {
+			if errors.IsIoEOF(err) {
 				return n, nil
 			}
 			return n, err

@@ -23,12 +23,12 @@ func TestIPRulesWithIP(t *testing.T) {
 	}
 	for _, tt := range tests {
 		ip := netip.MustParseAddr(tt.rule)
-		matcher := newIPCidrMatcher(t, ip, ip.BitLen())
+		matcher := newIPCIDRMatcher(t, ip, ip.BitLen())
 		must.Eq(t, tt.expected, matcher.MatchIP(new(netip.MustParseAddr(tt.input))), must.Sprintf("no match: %v", tt))
 	}
 }
 
-func TestCidrRulesWithIP(t *testing.T) {
+func TestCIDRRulesWithIP(t *testing.T) {
 	tests := []struct {
 		rule     string
 		input    string
@@ -44,18 +44,18 @@ func TestCidrRulesWithIP(t *testing.T) {
 	}
 	for _, tt := range tests {
 		prefix := netip.MustParsePrefix(tt.rule)
-		matcher := newIPCidrMatcher(t, prefix.Addr(), prefix.Bits())
+		matcher := newIPCIDRMatcher(t, prefix.Addr(), prefix.Bits())
 		must.Eq(t, tt.expected, matcher.MatchIP(new(netip.MustParseAddr(tt.input))), must.Sprintf("no match: %v", tt))
 	}
 }
 
-func newIPCidrMatcher(t *testing.T, ip netip.Addr, bits int) *Matcher {
+func newIPCIDRMatcher(t *testing.T, ip netip.Addr, bits int) *Matcher {
 	ipPrefixSet := new(bart.Fast[any])
 	prefix, err := toPrefixUnmapped(ip, bits)
 	must.NoError(t, err)
 	ipPrefixSet.Insert(prefix, nil)
 
 	matcher := new(Matcher)
-	matcher.ipCidrMatcher = ipPrefixSet
+	matcher.ipCIDRMatcher = ipPrefixSet
 	return matcher
 }

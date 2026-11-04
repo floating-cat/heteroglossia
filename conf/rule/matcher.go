@@ -15,7 +15,7 @@ import (
 type Matcher struct {
 	domainFullAndSuffixMatcher domainFullAndSuffixMatcher
 	domainRegexMatcher         []regexp.Regexp
-	ipCidrMatcher              *bart.Fast[any]
+	ipCIDRMatcher              *bart.Fast[any]
 	bakedMatchRules            []string
 }
 
@@ -153,7 +153,7 @@ func (matcher *Matcher) SetupRulesData(rulesQueryStore *DomainIPSetRulesQuerySto
 	}
 
 	matcher.domainRegexMatcher = domainRegexMatcher
-	matcher.ipCidrMatcher = ipPrefixSet
+	matcher.ipCIDRMatcher = ipPrefixSet
 	return nil
 }
 
@@ -171,7 +171,7 @@ func (matcher *Matcher) MatchDomain(domain string) bool {
 }
 
 func (matcher *Matcher) MatchIP(ip *netip.Addr) bool {
-	return matcher.ipCidrMatcher.Contains(ip.Unmap())
+	return matcher.ipCIDRMatcher.Contains(ip.Unmap())
 }
 
 func (matcher *Matcher) UnmarshalJSONFrom(dec *jsontext.Decoder) error {

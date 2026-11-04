@@ -31,7 +31,7 @@ func NewClient(proxyNode *conf.ProxyNode) transport.Client {
 	}
 }
 
-func (c *client) DialTCP(ctx context.Context, addr *transport.SocketAddress) (net.Conn, error) {
+func (c *client) DialTCP(ctx context.Context, addr *transport.SocketAddr) (net.Conn, error) {
 	clientSalt := generateSalt(c.preSharedKey)
 	c.customFirstReqPrefixes(clientSalt)
 

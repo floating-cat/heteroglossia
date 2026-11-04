@@ -19,11 +19,11 @@ type Server struct {
 	targetClient               transport.Client
 }
 
-// Start starts the fallback site on a random loopback port and returns once
-// it's listening, so carriers started afterward can forward connections to it.
-// The site keeps serving in the background until ctx is done, so unlike
-// transport.Server.ListenAndServe, Start doesn't block.
-func Start(ctx context.Context, hg *conf.Hg, targetClient transport.Client) (*Server, error) {
+// StartServer starts the fallback site on a random loopback port and returns
+// once it's listening, so carriers started afterward can forward connections
+// to it. The site keeps serving in the background until ctx is done, so unlike
+// transport.Server.ListenAndServe, StartServer doesn't block.
+func StartServer(ctx context.Context, hg *conf.Hg, targetClient transport.Client) (*Server, error) {
 	var httpHandler http.Handler
 	if hg.TLSBadAuthFallbackSiteDir != "" {
 		httpHandler = http.FileServer(http.Dir(hg.TLSBadAuthFallbackSiteDir))
@@ -52,14 +52,14 @@ func Start(ctx context.Context, hg *conf.Hg, targetClient transport.Client) (*Se
 
 const fallbackPolicy = "fallback (e.g., wrong protocol or auth)"
 
-func (s *Server) Handle(ctx context.Context, conn net.Conn, inbound string) error {
+func (s *Server) Serve(ctx context.Context, conn net.Conn, inbound string) error {
 	ctx = contextutil.WithValues(ctx, contextutil.InboundTag, inbound, contextutil.PolicyTag, fallbackPolicy)
 	fallbackHost := netip.MustParseAddr(netutil.IPv4Localhost)
-	fallbackAddr := transport.NewSocketAddressByIP(&fallbackHost, s.tlsBadAuthFallbackSitePort)
+	fallbackAddr := transport.NewSocketAddrByIP(&fallbackHost, s.tlsBadAuthFallbackSitePort)
 	return transport.ForwardTCP(ctx, fallbackAddr, conn, s.targetClient)
 }
 
-func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request, targetAddr string, inbound string) {
+func (s *Server) ServeRequest(w http.ResponseWriter, r *http.Request, targetAddr string, inbound string) {
 	log.Info("routing",
 		contextutil.SourceTag, r.RemoteAddr,
 		contextutil.InboundTag, inbound,

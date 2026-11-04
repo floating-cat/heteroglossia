@@ -15,7 +15,7 @@ const (
 )
 
 func UpdateRuleDBFile(ruleDBFilePath string, client *http.Client) (bool, error) {
-	update, err := needUpdateFile(ruleDBFilePath, ruleFileNeedUpdateInterval)
+	update, err := shouldUpdateFile(ruleDBFilePath, ruleFileNeedUpdateInterval)
 	if err != nil {
 		return false, err
 	}

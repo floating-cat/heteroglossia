@@ -35,18 +35,18 @@ type server struct {
 
 var _ transport.Server = (*server)(nil)
 
-func NewServer(hg *conf.Hg, targetClient transport.Client, fallbackHttpServer *fallback_http.Server) transport.Server {
+func NewServer(hg *conf.Hg, targetClient transport.Client, fallbackHTTPServer *fallback_http.Server) transport.Server {
 	return &server{
 		netutil.JoinHostPort(hg.ListenHost, hg.TLSPort),
 		hg.Host,
 		hg.TLSCertKeyPair,
-		tr_carrier.NewServer(hg, targetClient, fallbackHttpServer),
-		np_carrier.NewServer(hg, targetClient, fallbackHttpServer),
+		tr_carrier.NewServer(hg, targetClient, fallbackHTTPServer),
+		np_carrier.NewServer(hg, targetClient, fallbackHTTPServer),
 	}
 }
 
 func (s *server) ListenAndServe(ctx context.Context) error {
-	tlsConfig, err := tlsutil.TLSServerConfig(s.host, s.tlsCertKeyPair, false)
+	tlsConfig, err := tlsutil.ServerConfig(s.host, s.tlsCertKeyPair, false)
 	if err != nil {
 		return err
 	}
@@ -56,7 +56,7 @@ func (s *server) ListenAndServe(ctx context.Context) error {
 	naiveproxyLn := netutil.NewConnListener(ctx)
 	defer func() { _ = naiveproxyLn.Close() }()
 	go func() {
-		err := s.naiveproxy.Serve(ctx, naiveproxyLn)
+		err := s.naiveproxy.ServeListener(ctx, naiveproxyLn)
 		if err != nil {
 			log.Fatal("fail to serve the NaiveProxy server", err)
 		}

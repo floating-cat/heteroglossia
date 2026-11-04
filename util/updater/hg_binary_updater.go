@@ -48,7 +48,7 @@ func UpdateHgBinary(client *http.Client) (bool, string, error) {
 		if err != nil {
 			return false, "", errors.WithStack(err)
 		}
-		err = updateFile(client, executablePath, hgBinaryURL(latestTagVersion), hgBinaryURLSHA256SumURL(latestTagVersion))
+		err = updateFile(client, executablePath, hgBinaryURL(latestTagVersion), hgBinarySHA256SumURL(latestTagVersion))
 		if err != nil {
 			return false, "", err
 		}
@@ -88,6 +88,6 @@ func hgBinaryURL(version string) string {
 	return fmt.Sprintf(hgBinaryURLTemplate, version, version[1:], runtime.GOOS, runtime.GOARCH)
 }
 
-func hgBinaryURLSHA256SumURL(version string) string {
+func hgBinarySHA256SumURL(version string) string {
 	return fmt.Sprintf(hgBinaryURLSHA256SumURLTemplate, version)
 }

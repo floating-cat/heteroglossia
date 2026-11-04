@@ -64,15 +64,6 @@ func ReadStringByUint8(r io.Reader) (string, error) {
 	return string(bs), err
 }
 
-func Write(w io.Writer, response []byte) (int, error) {
-	return errors.WithStack2(w.Write(response))
-}
-
-func Write_(w io.Writer, response []byte) error {
-	_, err := Write(w, response)
-	return err
-}
-
 func Pipe(a, b io.ReadWriteCloser) error {
 	done := make(chan error, 2)
 	cp := func(dst, src io.ReadWriteCloser) {
@@ -87,10 +78,10 @@ func Pipe(a, b io.ReadWriteCloser) error {
 	err2 := <-done
 	_ = a.Close()
 	_ = b.Close()
-	if errors.IsIoEof(err1) {
+	if errors.IsIoEOF(err1) {
 		err1 = nil
 	}
-	if errors.IsIoEof(err2) {
+	if errors.IsIoEOF(err2) {
 		err2 = nil
 	}
 	// Avoid wrapping errors with stack traces in this hot path to reduce allocations.

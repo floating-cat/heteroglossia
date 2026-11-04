@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/floating-cat/heteroglossia/conf"
+	"github.com/floating-cat/heteroglossia/transport"
 	"github.com/floating-cat/heteroglossia/transport/direct"
 	"github.com/floating-cat/heteroglossia/transport/reject"
 	"github.com/floating-cat/heteroglossia/util/netutil"
@@ -34,7 +34,7 @@ func TestHTTPServerSendsEachRequestToItsHost(t *testing.T) {
 		defer servers[name].Close()
 	}
 
-	serverAddr := testutil.StartTCPServerAndServe(t, newServeFunc(&conf.HTTPSOCKSAuthInfo{}))
+	serverAddr := testutil.StartTCPServerAndServe(t, newServeFunc(&transport.UserPassword{}))
 	conn, err := net.Dial("tcp", serverAddr.ToHostStr())
 	must.NoError(t, err)
 	defer func() {
@@ -63,7 +63,7 @@ func TestHTTPServerRelaysPipelinedRequests(t *testing.T) {
 	}))
 	defer server.Close()
 
-	serverAddr := testutil.StartTCPServerAndServe(t, newServeFunc(&conf.HTTPSOCKSAuthInfo{}))
+	serverAddr := testutil.StartTCPServerAndServe(t, newServeFunc(&transport.UserPassword{}))
 	conn, err := net.Dial("tcp", serverAddr.ToHostStr())
 	must.NoError(t, err)
 	defer func() {
@@ -93,7 +93,7 @@ func TestHTTPServerRepliesBadGatewayWhenDialFails(t *testing.T) {
 	serverAddr := testutil.StartTCPServerAndServe(t, func(ctx context.Context, conn net.Conn) error {
 		// Don't check the error on the server side, because an error
 		// is expected when the connection is rejected.
-		_ = NewServer(&conf.HTTPSOCKSAuthInfo{}, reject.Client).Serve(ctx, conn)
+		_ = NewServer(&transport.UserPassword{}, reject.Client).Serve(ctx, conn)
 		return nil
 	})
 	resp, err := newProxyClient(serverAddr.ToHostStr()).Get("http://example.com/")
@@ -125,7 +125,7 @@ func TestHTTPServerRelaysResponseEndedByClose(t *testing.T) {
 		_, _ = io.WriteString(conn, "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\nhello")
 	}()
 
-	serverAddr := testutil.StartTCPServerAndServe(t, newServeFunc(&conf.HTTPSOCKSAuthInfo{}))
+	serverAddr := testutil.StartTCPServerAndServe(t, newServeFunc(&transport.UserPassword{}))
 	resp, err := newProxyClient(serverAddr.ToHostStr()).Get("http://" + ln.Addr().String())
 	must.NoError(t, err)
 	defer func() {
@@ -144,6 +144,6 @@ func newProxyClient(proxyAddr string) *http.Client {
 	}
 }
 
-func newServeFunc(authInfo *conf.HTTPSOCKSAuthInfo) testutil.ServeFunc {
-	return NewServer(authInfo, direct.Client).Serve
+func newServeFunc(userPassword *transport.UserPassword) testutil.ServeFunc {
+	return NewServer(userPassword, direct.Client).Serve
 }

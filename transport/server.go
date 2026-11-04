@@ -12,7 +12,7 @@ type Server interface {
 	ListenAndServe(ctx context.Context) error
 }
 
-func ForwardTCP(ctx context.Context, accessAddr *SocketAddress, srcRwc io.ReadWriteCloser, targetClient Client) error {
+func ForwardTCP(ctx context.Context, accessAddr *SocketAddr, srcRwc io.ReadWriteCloser, targetClient Client) error {
 	select {
 	case <-ctx.Done():
 		_ = srcRwc.Close()

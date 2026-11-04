@@ -3,27 +3,27 @@ package proxy
 import (
 	"regexp"
 
-	"github.com/floating-cat/heteroglossia/conf"
+	"github.com/floating-cat/heteroglossia/transport"
 	"github.com/floating-cat/heteroglossia/util/errors"
 	"github.com/floating-cat/heteroglossia/util/log"
 	"github.com/floating-cat/heteroglossia/util/strutil"
 )
 
 // SetSystemProxy doesn't work when macOS's 'System Settings -> VPN' is enabled.
-func SetSystemProxy(host string, port uint16, authInfo *conf.HTTPSOCKSAuthInfo) (unsetProxy func()) {
+func SetSystemProxy(host string, port uint16, userPassword *transport.UserPassword) (unsetProxy func()) {
 	serviceName, err := currentNetworkServiceName()
 	if err != nil {
 		log.WarnWithError("unable to get the current network info to set the macOS's system proxy", err)
 		return nil
 	}
 
-	portStr := strutil.ToA(port)
+	portStr := strutil.Uint16ToA(port)
 	authArgs := []string{"off"}
-	if !authInfo.IsEmpty() {
+	if !userPassword.IsEmpty() {
 		// try to unset the auth info for the system proxy
 		// may unset the auth info configured by user or other apps
 		unsetAuthInfo(host)
-		authArgs = []string{"on", authInfo.Username, authInfo.Password}
+		authArgs = []string{"on", userPassword.Username, userPassword.Password}
 	}
 	var cmds [][]string
 	for _, subcommand := range []string{"-setwebproxy", "-setsecurewebproxy", "-setsocksfirewallproxy"} {
@@ -34,7 +34,7 @@ func SetSystemProxy(host string, port uint16, authInfo *conf.HTTPSOCKSAuthInfo) 
 		log.WarnWithError("fail to set the macOS's system proxy", err)
 	}
 	return func() {
-		unsetSystemProxy(serviceName, host, !authInfo.IsEmpty())
+		unsetSystemProxy(serviceName, host, !userPassword.IsEmpty())
 	}
 }
 

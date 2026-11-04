@@ -17,7 +17,7 @@ SOCKS5-like address
 */
 
 //goland:noinspection GoNameStartsWithPackageName
-func SOCKSLikeAddrSizeInBytes(addr *transport.SocketAddress) int {
+func SOCKSLikeAddrSizeInBytes(addr *transport.SocketAddr) int {
 	// https://en.wikipedia.org/wiki/SOCKS#SOCKS5
 	// Addr+Port(2)
 	// the address data that follows. Depending on type:
@@ -34,11 +34,12 @@ func SOCKSLikeAddrSizeInBytes(addr *transport.SocketAddress) int {
 	}
 }
 
-func WriteSOCKSLikeAddr(buf *bytes.Buffer, addr *transport.SocketAddress) {
+func WriteSOCKSLikeAddr(buf *bytes.Buffer, addr *transport.SocketAddr) {
 	writeAddrType(buf, addr)
 	writeAddrAndPort(buf, addr)
 }
-func writeAddrType(buf *bytes.Buffer, addr *transport.SocketAddress) {
+
+func writeAddrType(buf *bytes.Buffer, addr *transport.SocketAddr) {
 	switch addr.AddrType {
 	case transport.IPv4:
 		buf.WriteByte(connectionAddressIPv4)
@@ -49,7 +50,7 @@ func writeAddrType(buf *bytes.Buffer, addr *transport.SocketAddress) {
 	}
 }
 
-func writeAddrAndPort(buf *bytes.Buffer, addr *transport.SocketAddress) {
+func writeAddrAndPort(buf *bytes.Buffer, addr *transport.SocketAddr) {
 	switch addr.AddrType {
 	case transport.IPv4, transport.IPv6:
 		buf.Write(addr.IP.AsSlice())
