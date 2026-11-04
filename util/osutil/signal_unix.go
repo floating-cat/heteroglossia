@@ -5,19 +5,25 @@ package osutil
 import (
 	"os"
 	"os/signal"
+	"slices"
 	"syscall"
 	_ "unsafe"
 )
 
 func listenEndSignalAndRunHandler() {
-	end := make(chan os.Signal, 1)
-	signal.Notify(end,
+	// Skip signals ignored at startup (e.g. SIGHUP under nohup).
+	sigs := slices.DeleteFunc([]os.Signal{
 		// https://sourceware.org/glibc/manual/latest/html_node/Termination-Signals.html
 		syscall.SIGTERM,
 		syscall.SIGINT,
 		syscall.SIGQUIT,
 		syscall.SIGHUP,
-	)
+	}, signal.Ignored)
+	if len(sigs) == 0 {
+		return
+	}
+	end := make(chan os.Signal, 1)
+	signal.Notify(end, sigs...)
 
 	sig := <-end
 	signal.Stop(end)
