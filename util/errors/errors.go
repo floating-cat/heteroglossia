@@ -47,27 +47,35 @@ func Print(w io.Writer, err error) {
 	_, _ = xerrors.Fprint(w, err)
 }
 
-// PrintNoStack forked from xerrors.Print
+// PrintNoStack prints err to the standard error without stack traces.
 func PrintNoStack(err error) {
+	printNoStack(os.Stderr, err)
+}
+
+// printNoStack writes err and its wrapped errors to w, one message per line.
+// It skips a wrapped error's message if the previous message already ends
+// with it. This can happen when an error only adds a stack trace or uses %w
+// instead of %.0w.
+func printNoStack(w io.Writer, err error) {
 	buf := &strings.Builder{}
-	first := true
-	for err != nil {
-		errDetails := ""
-		dErr, ok := errors.AsType[xerrors.DetailedError](err)
-		if ok {
-			errDetails = dErr.ErrorDetails()
+	lastMsg := ""
+	for ; err != nil; err = errors.Unwrap(err) {
+		msg := err.Error()
+		// "<a message>: %.0w" leaves a space after the colon, but the wrapped
+		// error's message is printed on the next line.
+		// Remove this unnecessary space after the colon.
+		line := strings.TrimRight(msg, " ")
+		if line == "" || strings.HasSuffix(lastMsg, msg) {
+			continue
 		}
-		if errDetails != "" {
-			if first {
-				buf.WriteString("Error: ")
-			}
-			buf.WriteString(err.Error() + "\n")
+		if lastMsg == "" {
+			buf.WriteString("Error: ")
 		}
-		first = false
-		err = errors.Unwrap(err)
+		buf.WriteString(line + "\n")
+		lastMsg = msg
 	}
 
 	if buf.Len() != 0 {
-		_, _ = fmt.Fprint(os.Stderr, buf.String())
+		_, _ = fmt.Fprint(w, buf.String())
 	}
 }
