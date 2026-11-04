@@ -83,18 +83,16 @@ func (s *Server) serve(ctx context.Context, conn net.Conn) error {
 
 // HasPasswordHash reports whether r starts with the Trojan password hash
 // followed by CRLF. It only peeks at the data, so the data remains unread
-// afterward. It returns false as soon as it encounters a byte that cannot
-// occur in the password-hash-and-CRLF sequence. This prevents clients using
-// another protocol, such as those sending a normal HTTP request, from being
-// left waiting for bytes they will never send. It also returns false without
-// an error if r reaches EOF before all of the header like data arrives.
+// afterward. It returns false if the first line ends before the password hash
+// and its trailing CRLF, regardless of whether the line ends with CRLF or a
+// bare LF. This prevents clients using another protocol, such as those sending
+// a normal HTTP request, from being left waiting for bytes they will never
+// send. It also returns false without an error if r reaches EOF before all of
+// the header like data arrives.
 func (s *Server) HasPasswordHash(r *bufio.Reader) (bool, error) {
 	hashLen := len(s.passwordHash)
-	var header []byte
-	var wasCR bool
 	for i := range hashLen + len(crlf) {
-		var err error
-		header, err = r.Peek(i + 1)
+		header, err := r.Peek(i + 1)
 		if err != nil {
 			if errors.IsIoEOF(err) {
 				return false, nil
@@ -102,21 +100,13 @@ func (s *Server) HasPasswordHash(r *bufio.Reader) (bool, error) {
 			return false, errors.WithStack(err)
 		}
 
-		if i <= hashLen {
-			if wasCR {
-				// Read one line so our server behaves like a normal HTTP
-				// server.  If we encounter CRLF before reading enough bytes
-				// for the password hash, the request doesn't match the Trojan
-				// protocol format.
-				if header[i] == crlf[1] {
-					return false, nil
-				}
-			}
-			wasCR = header[i] == crlf[0]
-		}
-		// i == hashLen + 1 actually when the loop reaches the last element.
-		if wasCR && header[i] == crlf[1] {
-			return subtle.ConstantTimeCompare(header[:hashLen], s.passwordHash[:]) == 1, nil
+		// Read one line so our server behaves like a normal HTTP server. An LF
+		// ends the line, with or without a CR before it, so an LF anywhere but
+		// right after the password hash and CR means the request doesn't
+		// match the Trojan protocol format.
+		if header[i] == crlf[1] {
+			return i == hashLen+1 && header[hashLen] == crlf[0] &&
+				subtle.ConstantTimeCompare(header[:hashLen], s.passwordHash[:]) == 1, nil
 		}
 	}
 	return false, nil
