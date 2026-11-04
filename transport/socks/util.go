@@ -3,8 +3,20 @@ package socks
 import (
 	"bytes"
 	"encoding/binary"
+	"io"
+	"net/netip"
 
 	"github.com/floating-cat/heteroglossia/transport"
+	"github.com/floating-cat/heteroglossia/util/errors"
+	"github.com/floating-cat/heteroglossia/util/ioutil"
+)
+
+const (
+	// https://www.rfc-editor.org/info/rfc1928/#section-4
+
+	connectionAddressIPv4   byte = 0x01
+	connectionAddressIPv6   byte = 0x04
+	connectionAddressDomain byte = 0x03
 )
 
 /*
@@ -32,6 +44,47 @@ func SOCKSLikeAddrSizeInBytes(addr *transport.SocketAddr) int {
 	default:
 		return 1 + 1 + len(addr.Domain) + 2
 	}
+}
+
+func ReadSOCKSLikeAddr(r io.Reader) (*transport.SocketAddr, error) {
+	addressType, err := ioutil.Read1(r)
+	if err != nil {
+		return nil, err
+	}
+
+	var ip *netip.Addr
+	var domain string
+	switch addressType {
+	case connectionAddressIPv4:
+		_, ipv4, err := ioutil.ReadN(r, 4)
+		if err != nil {
+			return nil, err
+		}
+		ip = new(netip.AddrFrom4([4]byte(ipv4)))
+	case connectionAddressIPv6:
+		_, ipv6, err := ioutil.ReadN(r, 16)
+		if err != nil {
+			return nil, err
+		}
+		ip = new(netip.AddrFrom16([16]byte(ipv6)))
+	case connectionAddressDomain:
+		domain, err = ioutil.ReadStringByUint8(r)
+		if err != nil {
+			return nil, err
+		}
+	default:
+		return nil, errors.Newf("unknown address type %v", addressType)
+	}
+	_, portBs, err := ioutil.ReadN(r, 2)
+	if err != nil {
+		return nil, err
+	}
+
+	port := binary.BigEndian.Uint16(portBs)
+	if ip != nil {
+		return transport.NewSocketAddrByIP(ip, port), nil
+	}
+	return transport.NewSocketAddrByDomain(domain, port), nil
 }
 
 func WriteSOCKSLikeAddr(buf *bytes.Buffer, addr *transport.SocketAddr) {

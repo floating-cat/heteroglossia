@@ -122,7 +122,7 @@ func (s *Server) handleClientHelloRequest(ctx context.Context, conn net.Conn) er
 }
 
 /*
-https://datatracker.ietf.org/doc/html/rfc1929
+https://www.rfc-editor.org/info/rfc1929/#section-2
 Client Authentication
 
 Request
