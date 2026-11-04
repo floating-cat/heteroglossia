@@ -87,9 +87,9 @@ func TestHTTPServerRelaysPipelinedRequests(t *testing.T) {
 	}
 }
 
-// TestHTTPServerRepliesBadGatewayWhenDialFails checks that a client gets a
-// response even when the target can't be reached.
-func TestHTTPServerRepliesBadGatewayWhenDialFails(t *testing.T) {
+// TestHTTPServerRepliesForbiddenWhenRejected checks that a client gets a
+// Forbidden response when the outbound rejects the target.
+func TestHTTPServerRepliesForbiddenWhenRejected(t *testing.T) {
 	serverAddr := testutil.StartTCPServerAndServe(t, func(ctx context.Context, conn net.Conn) error {
 		// Don't check the error on the server side, because an error
 		// is expected when the connection is rejected.
@@ -99,7 +99,7 @@ func TestHTTPServerRepliesBadGatewayWhenDialFails(t *testing.T) {
 	resp, err := newProxyClient(serverAddr.String()).Get("http://example.com/")
 	must.NoError(t, err)
 	_ = resp.Body.Close()
-	must.EqOp(t, http.StatusBadGateway, resp.StatusCode)
+	must.EqOp(t, http.StatusForbidden, resp.StatusCode)
 }
 
 // TestHTTPServerRelaysResponseEndedByClose checks that a client gets the end of

@@ -12,8 +12,8 @@ type client struct{}
 
 var Client transport.Client = new(client)
 
-var rejectedErr = errors.New("rejected")
+var ErrRejected = errors.New("rejected")
 
 func (*client) DialTCP(_ context.Context, _ *transport.SocketAddr) (net.Conn, error) {
-	return nil, rejectedErr
+	return nil, ErrRejected
 }

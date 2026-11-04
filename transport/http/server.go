@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/floating-cat/heteroglossia/transport"
+	"github.com/floating-cat/heteroglossia/transport/reject"
 	"github.com/floating-cat/heteroglossia/util/contextutil"
 	"github.com/floating-cat/heteroglossia/util/errors"
 	"github.com/floating-cat/heteroglossia/util/ioutil"
@@ -82,16 +83,26 @@ func (s *Server) Serve(ctx context.Context, conn net.Conn) error {
 		}
 	}
 	if isHTTPConnect {
+		// Dial before replying, so a failed dial gets an error response
+		// instead of a success response and then a closed connection. Through
+		// a proxy outbound, a dial can succeed without reaching the target, so
+		// a success response doesn't mean that the target is reachable.
+		targetConn, err := s.targetClient.DialTCP(ctx, targetAddr)
+		if err != nil {
+			return errors.Append(err, httpError(conn, dialErrStatusCode(err), nil))
+		}
 		_, err = conn.Write(connectSuccessBytes)
 		if err != nil {
+			_ = targetConn.Close()
 			return errors.WithStack(err)
 		}
 		unreadLen := connBufReader.Buffered()
 		unreadBs, err := connBufReader.Peek(unreadLen)
 		if err != nil {
+			_ = targetConn.Close()
 			return errors.WithStack(err)
 		}
-		return transport.ForwardTCP(ctx, targetAddr, ioutil.NewBytesReadPreloadConn(unreadBs, conn), s.targetClient)
+		return ioutil.Pipe(ioutil.NewBytesReadPreloadConn(unreadBs, conn), targetConn)
 	}
 
 	return s.relay(ctx, conn, connBufReader, req, targetAddr)
@@ -123,7 +134,7 @@ func (s *Server) relay(ctx context.Context, clientConn net.Conn, clientConnBufRe
 			}
 			dialedConn, err := s.targetClient.DialTCP(ctx, targetAddr)
 			if err != nil {
-				return errors.Append(err, httpError(clientConn, http.StatusBadGateway, nil))
+				return errors.Append(err, httpError(clientConn, dialErrStatusCode(err), nil))
 			}
 			targetConn, targetHost = dialedConn, host
 			targetBufReader = ioutil.NewBufioReader(buf, targetConn)
@@ -180,6 +191,15 @@ func removeHopByHopHeaders(header http.Header) {
 	header.Del("Trailer")
 	header.Del("Transfer-Encoding")
 	header.Del("Upgrade")
+}
+
+// dialErrStatusCode returns the status code for err, an error from dialing the
+// target.
+func dialErrStatusCode(err error) int {
+	if errors.Is(err, reject.ErrRejected) {
+		return http.StatusForbidden
+	}
+	return http.StatusBadGateway
 }
 
 func httpError(w io.Writer, statusCode int, header http.Header) error {

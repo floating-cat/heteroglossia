@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/floating-cat/heteroglossia/transport"
+	"github.com/floating-cat/heteroglossia/transport/reject"
 	"github.com/floating-cat/heteroglossia/util/contextutil"
 	"github.com/floating-cat/heteroglossia/util/errors"
 	"github.com/floating-cat/heteroglossia/util/ioutil"
@@ -41,6 +42,7 @@ const (
 	// https://www.rfc-editor.org/info/rfc1928/#section-6
 	connectionSucceeded                 byte = 0
 	connectionGeneralSOCKSServerFailure byte = 1
+	connectionNotAllowedByRuleset       byte = 2
 	connectionCommandNotSupported       byte = 7
 	connectionAddrTypeNotSupported      byte = 8
 	connectionReserved                  byte = 0
@@ -199,11 +201,13 @@ Response
 */
 
 var (
-	connectionCommandNotSupportedBytes = newConnectionReplyBytes(connectionCommandNotSupported)
-	connectionSucceededBytes           = newConnectionReplyBytes(connectionSucceeded)
+	connectionSucceededBytes                 = newConnectionReplyBytes(connectionSucceeded)
+	connectionGeneralSOCKSServerFailureBytes = newConnectionReplyBytes(connectionGeneralSOCKSServerFailure)
+	connectionNotAllowedBytes                = newConnectionReplyBytes(connectionNotAllowedByRuleset)
+	connectionCommandNotSupportedBytes       = newConnectionReplyBytes(connectionCommandNotSupported)
 )
 
-// newConnectionReplyBytes returns the response with the reply code rep.
+// newConnectionReplyBytes returns the response with the reply code.
 //
 // According to the rfc1928, we need to return the source address/port that
 // SOCKS5 server used to connect to the target host, however, we just return
@@ -235,14 +239,27 @@ func (s *Server) handleClientConnectionRequest(ctx context.Context, conn net.Con
 		// the client stopped sending or the connection broke.
 		var addrErr *invalidAddrError
 		if errors.As(err, &addrErr) {
-			_, writeErr := conn.Write(newConnectionReplyBytes(addrErr.rep))
+			_, writeErr := conn.Write(newConnectionReplyBytes(addrErr.replyCode))
 			err = errors.Append(err, writeErr)
 		}
 		return err
 	}
+
+	// Dial before replying, so the reply can tell the client whether the
+	// target is reachable.
+	targetConn, err := s.targetClient.DialTCP(ctx, accessAddr)
+	if err != nil {
+		reply := connectionGeneralSOCKSServerFailureBytes
+		if errors.Is(err, reject.ErrRejected) {
+			reply = connectionNotAllowedBytes
+		}
+		_, writeErr := conn.Write(reply)
+		return errors.Append(err, errors.WithStack(writeErr))
+	}
 	_, err = conn.Write(connectionSucceededBytes)
 	if err != nil {
+		_ = targetConn.Close()
 		return errors.WithStack(err)
 	}
-	return transport.ForwardTCP(ctx, accessAddr, conn, s.targetClient)
+	return ioutil.Pipe(conn, targetConn)
 }

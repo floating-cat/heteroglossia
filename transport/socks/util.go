@@ -47,11 +47,11 @@ func SOCKSLikeAddrSizeInBytes(addr *transport.SocketAddr) int {
 }
 
 // invalidAddrError is the error ReadSOCKSLikeAddr returns for an address that
-// it reads but can't use, unlike an error from reading. rep is the reply code
-// that the SOCKS server sends back for it.
+// it reads but can't use, unlike an error from reading. replyCode is the
+// reply code that the SOCKS server sends back for it.
 type invalidAddrError struct {
-	err error
-	rep byte
+	err       error
+	replyCode byte
 }
 
 func (e *invalidAddrError) Error() string {
