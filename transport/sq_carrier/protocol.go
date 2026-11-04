@@ -18,5 +18,5 @@ const (
 
 	// authTimeout bounds how long a proxy request waits for its connection to be
 	// authenticated before being rejected.
-	authTimeout = 5 * time.Second
+	authTimeout = 15 * time.Second
 )

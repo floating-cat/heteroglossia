@@ -20,10 +20,10 @@ var (
 	keepAliveConfig      = net.KeepAliveConfig{Enable: true, Idle: keepAliveIdleTimeout, Interval: keepAliveInterval}
 
 	dialerTimeout     = 15 * time.Second
-	httpClientTimeout = 120 * time.Second
+	httpClientTimeout = 5 * time.Minute
 
 	httpReadHeaderTimeout         = 15 * time.Second
-	httpClientTLSHandshakeTimeout = 10 * time.Second
+	httpClientTLSHandshakeTimeout = 15 * time.Second
 	httpClientIdleConnTimeout     = 2 * time.Minute
 	httpServerIdleTimeout         = 5 * time.Minute
 

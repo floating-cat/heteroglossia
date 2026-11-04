@@ -9,7 +9,6 @@ import (
 	"path"
 	"slices"
 	"sync"
-	"time"
 
 	"github.com/floating-cat/heteroglossia/conf"
 	"github.com/floating-cat/heteroglossia/util/errors"
@@ -151,10 +150,9 @@ func ServerConfig(host string, tlsCertKeyPair *conf.TLSCertKeyPair, http3 bool) 
 
 func newAutoCertConfig(ctx context.Context, host string) *tls.Config {
 	certManager := autocert.Manager{
-		Prompt:      autocert.AcceptTOS,
-		Cache:       autocert.DirCache("certs"),
-		HostPolicy:  autocert.HostWhitelist(host),
-		RenewBefore: 10 * 24 * time.Hour,
+		Prompt:     autocert.AcceptTOS,
+		Cache:      autocert.DirCache("certs"),
+		HostPolicy: autocert.HostWhitelist(host),
 	}
 	go func() {
 		err := netutil.ListenUnencryptedHTTPAndServe(ctx, ":80", certManager.HTTPHandler(nil))
