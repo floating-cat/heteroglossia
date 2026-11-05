@@ -201,7 +201,7 @@ func validate(config *Config) error {
 				}
 				if _, ok := config.Outbounds[final]; !ok {
 					return govy.NewRuleError(fmt.Sprintf(
-						`must be "%v", "%v", or an outbound name (%v)`,
+						"must be %q, %q, or an outbound name (%v)",
 						DirectPolicy, RejectPolicy, outboundNames),
 						"final_invalid")
 				}

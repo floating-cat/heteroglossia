@@ -83,7 +83,7 @@ func currentNetworkServiceName() (string, error) {
 	serviceNameRegex := regexp.MustCompile("UserDefinedName\\s*:\\s*(.+)")
 	match = serviceNameRegex.FindStringSubmatch(serviceNameOutput)
 	if len(match) <= 0 {
-		return "", errors.Newf("fail to find the primary service ID '%v''s corresponding service name", primaryServiceID)
+		return "", errors.Newf("fail to find the service name corresponding to primary service ID '%v'", primaryServiceID)
 	}
 	return match[1], nil
 }
