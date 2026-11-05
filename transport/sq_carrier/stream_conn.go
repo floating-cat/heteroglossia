@@ -7,9 +7,9 @@ import (
 	"github.com/quic-go/quic-go"
 )
 
-// streamConn adapts a QUIC stream into a net.Conn. A *quic.Stream already
-// provides Read/Write/SetDeadline, but lacks LocalAddr/RemoteAddr, which come
-// from the owning connection.
+// streamConn adapts a QUIC stream into a net.Conn. A *quic.Stream has
+// Read/Write/SetDeadline, but it does not have LocalAddr/RemoteAddr. streamConn
+// takes these addresses from the connection that owns the stream.
 type streamConn struct {
 	*quic.Stream
 	quicConn *quic.Conn
@@ -26,9 +26,10 @@ func (c *streamConn) CloseWrite() error {
 	return c.Stream.Close()
 }
 
-// Close shuts down both directions of the stream. quic.Stream.Close only closes
-// the send side and leaves reads pending, so we also cancel the receiver side
-// to give net.Conn close semantics and unblock any in-flight Read.
+// Close closes both directions of the stream. quic.Stream.Close closes only the
+// send side and does not stop pending reads, so Close also cancels the receive
+// side. This gives streamConn the close semantics of net.Conn, and it unblocks
+// each Read that is in progress.
 func (c *streamConn) Close() error {
 	c.Stream.CancelRead(streamConnCloseErrCode)
 	return c.Stream.Close()

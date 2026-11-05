@@ -31,8 +31,8 @@ func TestTRNPServerRejectsPlainHTTP(t *testing.T) {
 	testutil.TestServerRejectsPlainHTTP(t, newServer)
 }
 
-// runWithTRAndNPClient runs test as a Trojan subtest and a NaiveProxy subtest,
-// both against the same combined server.
+// runWithTRAndNPClient runs test as a Trojan subtest and as a NaiveProxy
+// subtest. Both subtests use the same combined server.
 func runWithTRAndNPClient(t *testing.T, test func(*testing.T, testutil.NewClientFunc, testutil.NewServerFunc)) {
 	t.Run("Trojan", func(t *testing.T) { test(t, newTRClient, newServer) })
 	t.Run("NaiveProxy", func(t *testing.T) { test(t, newNPClient, newServer) })

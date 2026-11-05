@@ -10,7 +10,7 @@ import (
 
 const BufSize = 4096
 
-// ReadFile includes the file's abs path when an error occurs
+// ReadFile adds the absolute path of the file to the error if an error occurs.
 func ReadFile(filePath string) ([]byte, error) {
 	fullPath, err := filepath.Abs(filePath)
 	if err != nil {
@@ -81,6 +81,7 @@ func Pipe(a, b io.ReadWriteCloser) error {
 	if errors.IsIoEOF(err2) {
 		err2 = nil
 	}
-	// Avoid wrapping errors with stack traces in this hot path to reduce allocations.
+	// Do not wrap errors with stack traces in this hot path, so that there are
+	// fewer allocations.
 	return errors.Append(err1, err2)
 }

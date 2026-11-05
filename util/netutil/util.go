@@ -16,7 +16,8 @@ func JoinHostPort(host string, port uint16) string {
 	return net.JoinHostPort(host, strutil.Uint16ToA(port))
 }
 
-// hostnameRFC1123Regex was forked from https://github.com/go-playground/validator/pull/1562
+// hostnameRFC1123Regex is a fork of the regex in this pull request:
+// https://github.com/go-playground/validator/pull/1562
 var hostnameRFC1123Regex = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$`)
 
 func IsHostname(host string) bool {

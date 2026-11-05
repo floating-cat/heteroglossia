@@ -39,12 +39,13 @@ type conn struct {
 	hasReadServerFirstPayload bool
 	hasWriteFirstPayload      bool
 	clientWriteOnce           sync.Once
-	// firstWriteErr is the error from writing the first request, kept so the
-	// next write still reports it when firstWriteTimer's write fails.
+	// firstWriteErr is the error from the write of the first request. If the
+	// write from firstWriteTimer fails, the next write still reports this
+	// error.
 	firstWriteErr error
-	// write the first request after firstWriteTimer expires because clients in
-	// some server-speaks-first protocols read first and send nothing right
-	// away.
+	// Write the first request after firstWriteTimer expires, because in some
+	// server-speaks-first protocols, clients read first and do not send data
+	// immediately.
 	firstWriteTimer    *time.Timer
 	serverSideSaltPool *saltPool[string]
 }
@@ -69,14 +70,15 @@ func newClientConn(tcpConn *net.TCPConn, accessAddr *transport.SocketAddr,
 }
 
 func newServerConn(tcpConn *net.TCPConn, preSharedKey []byte, aeadOverhead int, serverSideSaltPool *saltPool[string]) *conn {
-	// salt has the same length as the pre-shared key
+	// The salt has the same length as the pre-shared key.
 	return &conn{TCPConn: tcpConn, preSharedKey: preSharedKey, saltSize: len(preSharedKey), aeadOverhead: aeadOverhead,
 		isClient: false, serverSideSaltPool: serverSideSaltPool}
 }
 
 const (
 	maxPaddingLen = 900
-	// A payload chunk can have up to 0xFFFF (65,535) bytes of unencrypted payload.
+	// A payload chunk can have up to 0xFFFF (65,535) bytes of unencrypted
+	// payload.
 	// https://github.com/Shadowsocks-NET/shadowsocks-specs/blob/main/2022-1-shadowsocks-2022-edition.md#312-format
 	maxChunkSize           = 65535
 	clientStreamHeaderType = 0
@@ -205,12 +207,12 @@ func (c *conn) writeServerFirstPayload(payload []byte) error {
 }
 
 func (c *conn) Read(p []byte) (n int, err error) {
-	// Return early otherwise a zero-length read would read the next chunk.
+	// Return early, because a zero-length read must not read the next chunk.
 	if len(p) == 0 {
 		return 0, nil
 	}
 	n, err = c.readOrWriteTo(p, nil)
-	// Callers like io.ReadAll only take a bare io.EOF as the end.
+	// Callers such as io.ReadAll accept only a bare io.EOF as the end.
 	if errors.IsIoEOF(err) {
 		err = io.EOF
 	}
@@ -281,7 +283,8 @@ func (c *conn) readClientFirstPayload() (err error) {
 	defer func() {
 		if err != nil {
 			// To consistently send RST even when the received buffer is empty,
-			// set 'SO_LINGER' to true with a zero timeout, then close the socket.
+			// set 'SO_LINGER' to true with a zero timeout, then close the
+			// socket.
 			// https://github.com/Shadowsocks-NET/shadowsocks-specs/blob/main/2022-1-shadowsocks-2022-edition.md#313-detection-prevention
 			lingerErr := c.TCPConn.SetLinger(0)
 			if lingerErr != nil {
@@ -296,7 +299,7 @@ func (c *conn) readClientFirstPayload() (err error) {
 		return err
 	}
 
-	// Copy the salt out of the pooled buffer because it is referenced later.
+	// Copy the salt out of the pooled buffer, because later code uses the salt.
 	c.clientSalt = bytes.Clone(reqSaltWithFixedLenHeaderEncryptedBs[:c.saltSize])
 	clientAEAD, err := aeadCipher(c.preSharedKey, c.clientSalt)
 	if err != nil {
@@ -313,8 +316,8 @@ func (c *conn) readClientFirstPayload() (err error) {
 	if err != nil {
 		return err
 	}
-	// Check the salt only after the header is authenticated and its timestamp
-	// checked.
+	// Check the salt last, after the header authentication and the timestamp
+	// check.
 	if !c.serverSideSaltPool.addIfAbsent(string(c.clientSalt)) {
 		return errors.New("replay detected due to repeated salt found")
 	}
@@ -395,8 +398,8 @@ Response fixed-length header
 +------+------------------+----------------+--------+
 */
 
-// putFixedLenHeader puts the fixed-length header at the start of bs and
-// returns it.
+// putFixedLenHeader puts the fixed-length header at the start of bs, and
+// returns the header part of bs.
 func (c *conn) putFixedLenHeader(bs []byte, length int) []byte {
 	bs[0] = clientStreamHeaderType
 	lenStart := typeWithTimestampSize
@@ -444,8 +447,8 @@ func (c *conn) ReadFrom(r io.Reader) (n int64, err error) {
 		}
 		count, err := r.Read(maxPayloadReadBs[payloadStart : payloadStart+maxPayloadSize])
 		n += int64(count)
-		// Write the bytes before checking err, since a reader may return its
-		// last bytes together with io.EOF.
+		// Write the bytes first, and then check err, because a reader may
+		// return its last bytes together with io.EOF.
 		var werr error
 		if !c.hasWriteFirstPayload {
 			c.hasWriteFirstPayload = true
@@ -463,8 +466,8 @@ func (c *conn) ReadFrom(r io.Reader) (n int64, err error) {
 }
 
 // writeFirstPayloadChunk writes the n bytes of payload in bs with the stream
-// header. If firstWriteTimer has already written the header, the payload is
-// sent as a chunk.
+// header. If firstWriteTimer wrote the header before, writeFirstPayloadChunk
+// sends the payload as a chunk.
 func (c *conn) writeFirstPayloadChunk(bs []byte, n int) error {
 	payloadStart := lenFieldSize + c.aeadOverhead
 	payload := bs[payloadStart : payloadStart+n]
@@ -478,8 +481,9 @@ func (c *conn) writeFirstPayloadChunk(bs []byte, n int) error {
 	return c.writePayloadChunk(bs, n)
 }
 
-// writePayloadChunk encrypts the n bytes of payload in bs, placed after room
-// for the encrypted length chunk, and writes them with that length chunk.
+// writePayloadChunk encrypts the n bytes of payload in bs, and writes them with
+// the encrypted length chunk. In bs, the payload starts after space for the
+// encrypted length chunk.
 func (c *conn) writePayloadChunk(bs []byte, n int) error {
 	payloadStart := lenFieldSize + c.aeadOverhead
 	binary.BigEndian.PutUint16(bs, uint16(n))
@@ -537,7 +541,7 @@ func incNonce(nonce []byte) {
 
 func (c *conn) CloseWrite() error {
 	if c.isClient {
-		// The server needs the write once even when there's no payload at all.
+		// The server needs this write once, even if there is no payload.
 		_, err := c.writeOptionalPayloadOnce(nil)
 		if err != nil {
 			return err

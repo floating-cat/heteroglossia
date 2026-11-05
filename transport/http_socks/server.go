@@ -70,14 +70,15 @@ func (s *server) serve(ctx context.Context, conn net.Conn) error {
 	if err != nil {
 		return err
 	}
-	// put the byte back, so the SOCKS or HTTP server can read the whole request
+	// Add the byte to the start of conn again, so that the SOCKS or HTTP server
+	// can read the whole request.
 	//goland:noinspection GoResourceLeak
 	conn = ioutil.NewBytesReadPreloadConn([]byte{b}, conn)
 	switch b {
 	case socks.Version4, socks.Version5:
 		return s.socks.Serve(ctx, conn)
 	default:
-		// assume this is an HTTP proxy request
+		// Assume that this is an HTTP proxy request.
 		return s.http.Serve(ctx, conn)
 	}
 }

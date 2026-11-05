@@ -40,8 +40,8 @@ func NewSocketAddrByIP(ip netip.Addr, port uint16) *SocketAddr {
 	return addr
 }
 
-// maxDomainLen is the longest domain that a SOCKS5-like address can hold, as
-// it stores the length of the domain in one byte.
+// maxDomainLen is the length of the longest domain that a SOCKS5-like address
+// can hold. The address stores the domain length in one byte.
 const maxDomainLen = 255
 
 func NewSocketAddrByDomain(domain string, port uint16) (*SocketAddr, error) {
@@ -88,8 +88,8 @@ func ParseSocketAddr(host string, requirePort bool, defaultPort uint16) (*Socket
 	return newSocketAddrByHost(hostWithoutPort, uint16(port), host[0] == '[')
 }
 
-// Same as hasPort in net/http: an IPv6 host has a port only if a colon follows
-// the closing bracket.
+// hasPort is the same as hasPort in net/http. An IPv6 host has a port only if a
+// colon follows the closing bracket.
 func hasPort(host string) bool {
 	return strings.LastIndexByte(host, ':') > strings.LastIndexByte(host, ']')
 }

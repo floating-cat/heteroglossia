@@ -30,7 +30,7 @@ func (matcher domainFullAndSuffixMatcher) addDomainSuffixRule(domain string) {
 }
 
 func (matcher domainFullAndSuffixMatcher) addDomainFullOrSuffixRule(domain string, matchType match) {
-	// domain URLs are case-insensitive
+	// Domains are case-insensitive.
 	segments := strings.Split(strings.ToLower(trimDomainRootDot(domain)), ".")
 	loopedDomainMatcher := matcher
 	for i := len(segments) - 1; i >= 1; i-- {
@@ -85,8 +85,8 @@ func (matcher domainFullAndSuffixMatcher) match(domain string) bool {
 	}
 }
 
-// A fully qualified domain name may end with a dot for the DNS root (e.g.,
-// "example.com."), which should be treated the same as "example.com"
+// A fully qualified domain name can end with a dot for the DNS root (for
+// example, "example.com."). Treat this name the same as "example.com".
 func trimDomainRootDot(domain string) string {
 	return strings.TrimSuffix(domain, ".")
 }

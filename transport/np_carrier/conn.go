@@ -9,9 +9,9 @@ import (
 	"github.com/floating-cat/heteroglossia/util/ioutil"
 )
 
-// conn adapts a NaiveProxy CONNECT stream (a read side, a write side and
-// optional close hooks) into a net.Conn, applying the payload padding in both
-// directions when the peer opted into it.
+// conn adapts a NaiveProxy CONNECT stream into a net.Conn. The stream has a
+// read side, a write side, and optional close hooks. If the peer uses the
+// padding protocol, conn applies the payload padding in both directions.
 type conn struct {
 	r          io.Reader
 	w          io.Writer
@@ -69,16 +69,17 @@ func (c *conn) RemoteAddr() net.Addr {
 	return c.remoteAddr
 }
 
-// Deadlines are no-ops. The client's HTTP/2 stream has none to set, and nothing
-// sets them on the server's one, although http.ResponseController supports
-// that. Transport and connection timeouts handle liveness instead.
+// The deadline methods are no-ops. The HTTP/2 stream of the client has no
+// deadlines to set. On the server stream, http.ResponseController supports
+// deadlines, but no code sets them. Instead, the transport and connection
+// timeouts detect dead connections.
 
 func (c *conn) SetDeadline(time.Time) error      { return nil }
 func (c *conn) SetReadDeadline(time.Time) error  { return nil }
 func (c *conn) SetWriteDeadline(time.Time) error { return nil }
 
-// flushWriter flushes the HTTP/2 response after every write so tunneled bytes
-// are delivered immediately instead of being buffered.
+// flushWriter flushes the HTTP/2 response after each write. This sends the
+// tunneled bytes immediately and does not keep them in a buffer.
 type flushWriter struct {
 	w  io.Writer
 	rc *http.ResponseController

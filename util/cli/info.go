@@ -16,23 +16,25 @@ import (
 	"github.com/floating-cat/heteroglossia/util/passwordutil"
 )
 
-// protocolInfo is what a client needs to connect to one protocol of an inbound
-// or outbound.
+// protocolInfo is the data that a client needs to connect to one protocol of an
+// inbound or outbound.
 type protocolInfo struct {
 	protocol string
-	// network is TCP, UDP, TLS (over TCP) or QUIC (over UDP)
+	// network is TCP, UDP, TLS (over TCP), or QUIC (over UDP).
 	network string
 	port    uint16
-	// "" is used when a username is empty.
-	// "-" is used when a username is not required by this protocol.
+	// username is "" if the username is empty. It is "-" if this protocol does
+	// not require a username.
 	username string
 	password string
 }
 
-// PrintInfo prints the connection info in config, which is parsed from
-// configFile: a description of the output, the protocols, ports, and
-// credentials of the inbounds and outbounds so that other clients can be set
-// up to connect to them, and the profiling port if profiling is enabled.
+// PrintInfo prints the connection info in config, which was parsed from
+// configFile. The output contains:
+//   - a description of the output
+//   - the protocols, ports, and credentials of the inbounds and outbounds, so
+//     that other clients can use them to connect
+//   - the profiling port, if profiling is enabled
 func PrintInfo(w io.Writer, configFile string, config *conf.Config) {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	_, _ = fmt.Fprintf(tw, "Below are the connection details in the %v file.\n", configFile)
@@ -44,9 +46,9 @@ the "password" field. Use the passwords below when configuring other clients.`)
 	_, _ = fmt.Fprintln(tw, "\nInbounds:")
 	httpSOCKS := config.Inbounds.HTTPSOCKS
 	hg := config.Inbounds.Hg
-	// Only hg has a "host" field in inbounds, and only HTTP/SOCKS can be set
-	// as the system proxy, so the HOST and SYSTEM PROXY columns are shown only
-	// along with them in inbounds header.
+	// In inbounds, only hg has a "host" field, and only HTTP/SOCKS can be the
+	// system proxy. Thus, the inbounds header shows the HOST column only with
+	// hg. It shows the SYSTEM PROXY column only with HTTP/SOCKS.
 	inboundColumns := extraColumns{host: hg != nil, listenHost: true, systemProxy: httpSOCKS != nil}
 	printInfoHeader(tw, inboundColumns)
 	if httpSOCKS != nil {
@@ -54,7 +56,8 @@ the "password" field. Use the passwords below when configuring other clients.`)
 		if httpSOCKS.SystemProxy {
 			systemProxy = "on"
 		}
-		// "*" is used in the LISTEN HOST column when it listens on all interfaces.
+		// The LISTEN HOST column shows "*" if the inbound listens on all
+		// interfaces.
 		printInfoRows(tw, inboundColumns, "http-socks", "-", cmp.Or(httpSOCKS.ListenHost, "*"),
 			[]protocolInfo{{"HTTP/SOCKS", "TCP", httpSOCKS.Port, httpSOCKS.Username, httpSOCKS.Password}},
 			systemProxy)
@@ -105,10 +108,10 @@ func printInfoHeader(w io.Writer, columns extraColumns) {
 	_, _ = fmt.Fprintln(w, header)
 }
 
-// printInfoRows prints a row for each of infos, with name, host, and listenHost
-// only on the first row because they are the same for all of them. Only the
-// columns in columns are printed, so the rows match the header printed by
-// printInfoHeader with the same columns.
+// printInfoRows prints a row for each item in infos. It prints name, host, and
+// listenHost only on the first row, because these values are the same for all
+// rows. It prints only the columns in columns, so that the rows match the
+// header that printInfoHeader prints with the same columns.
 func printInfoRows(w io.Writer, columns extraColumns, name, host, listenHost string,
 	infos []protocolInfo, systemProxy string) {
 	for i, info := range infos {
@@ -131,8 +134,8 @@ func printInfoRows(w io.Writer, columns extraColumns, name, host, listenHost str
 	}
 }
 
-// carrierInfos returns the info of every carrier protocol that a hg server
-// with these settings accepts. Shadowsocks is accepted only when tcpPort is
+// carrierInfos returns the info of each carrier protocol that an hg server with
+// these settings accepts. The server accepts Shadowsocks only if tcpPort is
 // set.
 func carrierInfos(password *conf.Password, tcpPort *uint16, tlsPort, quicPort uint16) []protocolInfo {
 	var infos []protocolInfo

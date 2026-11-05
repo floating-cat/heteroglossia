@@ -25,14 +25,14 @@ func NewServer(userPassword *transport.UserPassword, targetClient transport.Clie
 }
 
 // https://www.mnot.net/blog/2011/07/11/what_proxies_must_do
-// point 0: always advise HTTP 1.1
-// point 1: remove Hop-by-hop headers
-// point 3: an absolute URI always override the Host header
+// Point 0: Always advertise HTTP/1.1.
+// Point 1: Remove the hop-by-hop headers.
+// Point 3: An absolute URI always overrides the Host header.
 
 var connectSuccessBytes = []byte("HTTP/1.1 200 OK\r\n\r\n")
 
-// Serve always consider connection persistent and take little care of HTTP
-// connection header to make the impl simper.
+// Serve always treats the connection as persistent, and it mostly ignores the
+// HTTP Connection header. This keeps the implementation simple.
 func (s *Server) Serve(ctx context.Context, conn net.Conn) error {
 	ctx = contextutil.WithSourceAndInboundValues(ctx, conn.RemoteAddr().String(), "HTTP Proxy")
 	connBufReader := ioutil.GetBufioReader(conn)
@@ -75,10 +75,11 @@ func (s *Server) Serve(ctx context.Context, conn net.Conn) error {
 		}
 	}
 	if isHTTPConnect {
-		// Dial before replying, so a failed dial gets an error response
-		// instead of a success response and then a closed connection. Through
-		// a proxy outbound, a dial can succeed without reaching the target, so
-		// a success response doesn't mean that the target is reachable.
+		// Dial first, and then reply. If the dial fails, the client receives an
+		// error response. It does not receive a success response and then a
+		// closed connection. Through a proxy outbound, a dial can succeed but
+		// not reach the target, so a success response does not mean that the
+		// target is reachable.
 		targetConn, err := s.targetClient.DialTCP(ctx, targetAddr)
 		if err != nil {
 			return errors.Append(err, httpError(conn, dialErrStatusCode(err), nil))
@@ -95,13 +96,13 @@ func (s *Server) Serve(ctx context.Context, conn net.Conn) error {
 	return s.relay(ctx, conn, connBufReader, req, targetAddr)
 }
 
-// relay sends req and the requests that follow it on clientConn to their
-// hosts, and writes each response back to clientConn. A client may send
-// requests for different hosts over one connection, so relay dials again
-// whenever the host changes.
+// relay sends req, and the requests that follow it on clientConn, to their
+// hosts. It writes each response to clientConn. A client may send requests for
+// different hosts over one connection, so relay dials again each time the host
+// changes.
 func (s *Server) relay(ctx context.Context, clientConn net.Conn, clientConnBufReader *bufio.Reader,
 	req *http.Request, targetAddr *transport.SocketAddr) error {
-	// Reset to read from each dialed connection.
+	// relay resets this reader to read from each dialed connection.
 	targetBufReader := ioutil.GetBufioReader(nil)
 	defer ioutil.PutBufioReader(targetBufReader)
 	var targetConn net.Conn
@@ -180,8 +181,8 @@ func removeHopByHopHeaders(header http.Header) {
 	header.Del("Upgrade")
 }
 
-// dialErrStatusCode returns the status code for err, an error from dialing the
-// target.
+// dialErrStatusCode returns the status code for err, which is an error from a
+// dial to the target.
 func dialErrStatusCode(err error) int {
 	if errors.Is(err, reject.ErrRejected) {
 		return http.StatusForbidden

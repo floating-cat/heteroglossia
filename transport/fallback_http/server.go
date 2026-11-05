@@ -15,9 +15,9 @@ import (
 type Server struct {
 	ctx         context.Context
 	httpHandler http.Handler
-	// connLn hands the connections passed to Serve to an HTTP server, which
-	// startOnce starts for the first one. Once that server stops, serveErr is
-	// set and serveDone is closed.
+	// connLn gives the connections from Serve to an HTTP server. startOnce
+	// starts this server for the first connection. After the server stops,
+	// start sets serveErr and closes serveDone.
 	connLn    *netutil.ConnListener
 	startOnce sync.Once
 	serveDone chan struct{}
@@ -37,12 +37,12 @@ func NewServer(ctx context.Context, hg *conf.Hg) *Server {
 
 const fallbackPolicy = "fallback (e.g., wrong protocol or auth)"
 
-// Serve serves the fallback site over conn, which carries unencrypted HTTP, in
-// the background, and closes conn when done.
+// Serve serves the fallback site over conn in the background, and closes conn
+// when it is done. conn carries unencrypted HTTP.
 func (s *Server) Serve(conn net.Conn, inbound string) {
 	s.startOnce.Do(s.start)
-	// Once the site has stopped, Push closes conn instead, so log only the
-	// connections the site accepts.
+	// After the site stops, Push closes conn instead, so log only the
+	// connections that the site accepts.
 	if !s.connLn.Push(conn) {
 		return
 	}
@@ -53,10 +53,10 @@ func (s *Server) Serve(conn net.Conn, inbound string) {
 		contextutil.PolicyTag, fallbackPolicy)
 }
 
-// Wait blocks until the fallback site stops, which happens once the context
-// passed to NewServer is done, and returns the error it stopped with. It
-// starts the site if Serve hasn't, so no later Serve can start it after Wait
-// returns.
+// Wait blocks until the fallback site stops, and then returns the error that
+// the site stopped with. The site stops when the context passed to NewServer is
+// done. If Serve did not start the site, Wait starts it, so a later Serve call
+// cannot start the site after Wait returns.
 func (s *Server) Wait() error {
 	s.startOnce.Do(s.start)
 	<-s.serveDone

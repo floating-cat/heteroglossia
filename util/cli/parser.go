@@ -47,8 +47,9 @@ Options:
 			fs.Usage()
 			osutil.Exit(0)
 		}
-		// Flags like -i or -db were given without CONFIG_FILE, so report it as
-		// a usage error with exit code 2, matching flag.ExitOnError.
+		// The user gave flags such as -i or -db without CONFIG_FILE. Report
+		// this as a usage error with exit code 2. flag.ExitOnError uses the
+		// same exit code.
 		_, _ = fmt.Fprintln(fs.Output(), "missing CONFIG_FILE")
 		fs.Usage()
 		osutil.Exit(2)
@@ -65,5 +66,5 @@ type Args struct {
 
 const appName = "heteroglossia"
 
-// Version needs to be a variable to be used with -ldflags
+// Version must be a variable, so that -ldflags can set it.
 var Version = "(unknown version)" // without the v prefix

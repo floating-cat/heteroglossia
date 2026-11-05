@@ -52,10 +52,11 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	return netutil.ListenTLSAndServe(ctx, netutil.JoinHostPort(s.listenHost, s.port), tlsConfig, s.newHTTPServer(ctx))
 }
 
-// ServeListener serves the connections accepted from ln until ln is closed,
-// and closes them before returning. They must be TLS connections that are
-// either *tls.Conn or have finished their handshakes and expose
-// ConnectionState like *tls.Conn, so ALPN still picks HTTP/2.
+// ServeListener serves the connections that it accepts from ln until ln is
+// closed. It closes these connections before it returns. Each connection must
+// be a TLS connection: either a *tls.Conn, or a connection that finished its
+// handshake and has a ConnectionState method like *tls.Conn. This makes sure
+// that ALPN still selects HTTP/2.
 func (s *Server) ServeListener(ctx context.Context, ln net.Listener) error {
 	server := s.newHTTPServer(ctx)
 	defer func() {
@@ -77,30 +78,31 @@ func (s *Server) newHTTPServer(ctx context.Context) *http.Server {
 }
 
 func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
-	// NaiveProxy speaks HTTP/2, but a real web server answers HTTP/1.1 too, so
-	// HTTP/1.1 is accepted as well and always gets the fallback site.
+	// NaiveProxy uses HTTP/2, but a real web server also replies to HTTP/1.1.
+	// For this reason, the server also accepts HTTP/1.1, and it always serves
+	// the fallback site over HTTP/1.1.
 	if r.ProtoMajor != 2 ||
 		r.Method != http.MethodConnect || !httpproxy.HasValidProxyAuth(r, s.authToken) {
 		s.fallbackHTTPServer.ServeRequest(w, r, cmp.Or(r.URL.Host, r.Host), "NaiveProxy carrier")
 		return
 	}
 
-	// similar logic to transport/http/server/Serve
+	// This logic is similar to Server.Serve in transport/http/server.go.
 	targetAddr, err := transport.ParseSocketAddr(r.URL.Host, true, 0)
 	if err != nil {
 		http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
 		return
 	}
 
-	// The padding protocol is opt-in: it's enabled only if the client sends the
-	// "Padding" header, and the client in turn enables it only if the response
-	// has one.
+	// The padding protocol is opt-in. The server enables it only if the client
+	// sends the "Padding" header. Then the client enables it only if the
+	// response also has this header.
 	padding := r.Header.Get(paddingHeaderKey) != ""
 	if padding {
 		w.Header().Set(paddingHeaderKey, generatePaddingHeader(false))
 	}
-	// Enable "Fast Open" to send OK status before the upstream TCP/UDP
-	// connection is fully established.
+	// Enable "Fast Open" to send the OK status before the upstream TCP/UDP
+	// connection is complete.
 	w.WriteHeader(http.StatusOK)
 	rc := http.NewResponseController(w)
 	err = rc.Flush()
@@ -118,9 +120,10 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// serverConn is the server side of a CONNECT stream. A handler can't
-// half-close an HTTP/2 stream, so CloseWrite ends the whole stream once the
-// target finishes sending. It stops the read side early and reports io.EOF.
+// serverConn is the server side of a CONNECT stream. A handler cannot
+// half-close an HTTP/2 stream, so CloseWrite ends the whole stream after the
+// target sends all of its data. CloseWrite also stops the read side early, so
+// Read reports io.EOF.
 type serverConn struct {
 	*conn
 	writeClosed atomic.Bool

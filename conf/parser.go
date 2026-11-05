@@ -17,9 +17,9 @@ import (
 	"github.com/nobl9/govy/pkg/rules"
 )
 
-// Parse parses and validates the config file at configFilePath, loading the
-// routing rules data from ruleDBFilePath. An empty ruleDBFilePath skips loading
-// the rules data, and with it the validation of the rules.
+// Parse parses and validates the config file at configFilePath. It loads the
+// routing rules data from ruleDBFilePath. If ruleDBFilePath is empty, Parse
+// does not load the rules data and does not validate the rules.
 func Parse(configFilePath string, ruleDBFilePath string) (*Config, error) {
 	bs, err := ioutil.ReadFile(configFilePath)
 	if err != nil {
@@ -32,8 +32,8 @@ func Parse(configFilePath string, ruleDBFilePath string) (*Config, error) {
 		return nil, errors.Newf("fail to parse %v: %w", configFilePath, err)
 	}
 
-	// Validate before setting up the rules data, which needs every rule to have
-	// a "match".
+	// Validate the config first, because setupRulesData needs a "match" in each
+	// rule.
 	err = validate(config)
 	if err == nil && config.Routing != nil && ruleDBFilePath != "" {
 		err = config.Routing.Rules.setupRulesData(ruleDBFilePath)
@@ -142,12 +142,13 @@ func validate(config *Config) error {
 				),
 				govy.NewRule(func(tcp TCPTransport) error {
 					switch tcp {
-					// No need to check TLSPort and QUICPort for other protocols
-					// because they have default values.
+					// It is not necessary to validate TLSPort and QUICPort for
+					// other protocols, because they have default values.
 					case ShadowsocksTransport, ShadowsocksTransportAlias:
 						for name, proxyNode := range config.Outbounds {
 							if proxyNode == nil {
-								// null value is already reported by nonNullValueOutboundsRules
+								// nonNullValueOutboundsRules already reports a
+								// null value.
 								continue
 							}
 							if proxyNode.TCPPort == nil {
@@ -215,7 +216,7 @@ func validate(config *Config) error {
 	var miscValidator = govy.New(
 		govy.For(func(m Misc) uint16 { return m.ProfilingPort }).
 			WithName("profiling-port").
-			// profiling-port only needs to be valid when profiling is enabled
+			// Validate profiling-port only if profiling is enabled.
 			When(func(m Misc) bool { return m.Profiling }).
 			Rules(portRule),
 	)
@@ -238,8 +239,8 @@ func validate(config *Config) error {
 			Include(inboundsValidator),
 		govy.ForMap(func(c *Config) map[string]*ProxyNode { return c.Outbounds }).
 			WithName("outbounds").
-			// The router handles these policies itself, so it can never reach
-			// an outbound with one of these names.
+			// The router applies these policies itself, so it cannot reach an
+			// outbound that has one of these names.
 			RulesForKeys(rules.NotOneOf(DirectPolicy, RejectPolicy, FinalPolicy).
 				WithMessagef("must not be %q, %q or %q, which are built-in policies",
 					DirectPolicy, RejectPolicy, FinalPolicy)).

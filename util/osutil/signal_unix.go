@@ -11,7 +11,8 @@ import (
 )
 
 func listenEndSignalAndRunHandler() {
-	// Skip signals ignored at startup (e.g. SIGHUP under nohup).
+	// Skip the signals that are ignored at startup (for example, SIGHUP under
+	// nohup).
 	sigs := slices.DeleteFunc([]os.Signal{
 		// https://sourceware.org/glibc/manual/latest/html_node/Termination-Signals.html
 		syscall.SIGTERM,

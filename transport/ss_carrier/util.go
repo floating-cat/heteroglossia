@@ -20,11 +20,11 @@ import (
 const (
 	gcmTagOverhead = 16
 
-	// 2022-blake3-aes-128-gcm key is 16 bytes
+	// A 2022-blake3-aes-128-gcm key is 16 bytes long.
 	// https://github.com/Shadowsocks-NET/shadowsocks-specs/blob/main/2022-1-shadowsocks-2022-edition.md#21-psk
 	blake3Aes128GcmKeySize = 16
 
-	// Method is the Shadowsocks 2022 method name that clients need to use.
+	// Method is the Shadowsocks 2022 method name that clients must use.
 	Method = "2022-blake3-aes-128-gcm"
 )
 
@@ -57,13 +57,14 @@ func deriveSubkey(psk, salt []byte) []byte {
 	return key
 }
 
-// weightedIntN returns a function that picks an int in [0, n), where each
-// number has a random chance fixed at creation time. n must be > 0.
+// weightedIntN returns a function that selects an int in [0, n). Each number
+// has a random chance that weightedIntN sets when it creates the function. n
+// must be more than 0.
 func weightedIntN(n int) func() int {
 	cumulativeWeights := make([]uint64, n)
 	var totalWeight uint64
 	for i := range n {
-		// +1 keeps every weight, and so totalWeight, above 0
+		// The +1 keeps each weight, and also totalWeight, above 0.
 		totalWeight += uint64(rand.Uint32()) + 1
 		cumulativeWeights[i] = totalWeight
 	}

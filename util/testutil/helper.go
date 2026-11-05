@@ -21,7 +21,7 @@ import (
 
 const (
 	Timeout = 5 * time.Second
-	// serverStartupDelay is how long to wait for a server to start up
+	// serverStartupDelay is the time to wait for a server to start.
 	serverStartupDelay = 10 * time.Millisecond
 )
 
@@ -43,8 +43,8 @@ func startTestServer(t *testing.T, newServer NewServerFunc) *conf.Hg {
 	}()
 	time.Sleep(serverStartupDelay)
 
-	// Wait for the server and its fallback site to shut down, so they don't
-	// outlive the test and their errors are still checked.
+	// Wait for the server and its fallback site to stop, so that they do not
+	// outlive the test, and the test still checks their errors.
 	t.Cleanup(func() {
 		cancel()
 		must.NoError(t, <-serverErr)
@@ -72,7 +72,7 @@ func startTCPStringServer(t *testing.T, s string) *transport.SocketAddr {
 	})
 }
 
-// startTCPEchoServer starts a TCP server that echoes back what it receives
+// startTCPEchoServer starts a TCP server that echoes the data that it receives,
 // until the client closes its write side.
 func startTCPEchoServer(t *testing.T) *transport.SocketAddr {
 	return StartTCPServerAndServe(t, func(ctx context.Context, conn net.Conn) error {
@@ -105,8 +105,8 @@ func StartTCPServerAndServe(t *testing.T, serve ServeFunc) *transport.SocketAddr
 		_ = conn.Close()
 		serveErr <- err
 	}()
-	// Wait for the server to finish, so it doesn't outlive the test and its
-	// error is checked on the test goroutine.
+	// Wait for the server to finish, so that it does not outlive the test, and
+	// the test goroutine checks its error.
 	t.Cleanup(func() {
 		_ = ln.Close()
 		select {
@@ -122,15 +122,15 @@ func StartTCPServerAndServe(t *testing.T, serve ServeFunc) *transport.SocketAddr
 	return socketAddr
 }
 
-// requestThroughProxy sends a GET request to HTTP server through proxyURL, and
+// requestThroughProxy sends a GET request to httpServer through proxyURL, and
 // returns the response.
 func requestThroughProxy(proxyURL *url.URL, httpServer *httptest.Server) (*http.Response, error) {
 	tr := netutil.NewHTTPTransport()
 	tr.Proxy = http.ProxyURL(proxyURL)
-	// trust the certificate of the HTTPS server
+	// Trust the certificate of the HTTPS server.
 	tr.TLSClientConfig = httpServer.Client().Transport.(*http.Transport).TLSClientConfig
-	// close the connection after the request, so the proxy server's handler
-	// returns instead of waiting for the next request
+	// Close the connection after the request, so that the handler of the proxy
+	// server returns and does not wait for the next request.
 	tr.DisableKeepAlives = true
 	return netutil.NewHTTPClient(tr).Get(httpServer.URL)
 }
@@ -150,7 +150,8 @@ func testRequestSuccess(t *testing.T, client *http.Client, addr string) {
 }
 
 // useFreePorts replaces the fixed ports from the example config with free
-// ones, so test packages that go test runs in parallel don't collide on them.
+// ports. This prevents port conflicts between test packages that go test runs
+// in parallel.
 func useFreePorts(t *testing.T, hg *conf.Hg) {
 	t.Helper()
 	tcpPorts := freeTCPPorts(t, 2)
@@ -165,8 +166,8 @@ func freeTCPPorts(t *testing.T, n int) []uint16 {
 	for i := range ports {
 		ln, err := net.Listen("tcp", ":0")
 		must.NoError(t, err)
-		// Close all listeners only after every port has been picked, so the OS
-		// is unlikely to assign the same port twice.
+		// Close the listeners only after the loop selects all the ports, so
+		// that the OS is unlikely to assign the same port two times.
 		//goland:noinspection GoDeferInLoop
 		defer func(ln net.Listener) {
 			_ = ln.Close()

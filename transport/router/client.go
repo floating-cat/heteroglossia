@@ -29,9 +29,10 @@ type client struct {
 	ruleDBFilePath string
 	tlsKeyLog      bool
 
-	// carrierClients caches one carrier client per outbound so that stateful
-	// transports (e.g., SunnyQUIC, which multiplexes every request over a single
-	// reused QUIC connection) are built once instead of on every DialTCP call.
+	// carrierClients caches one carrier client for each outbound, so that the
+	// router builds a stateful transport only once, not on each DialTCP call.
+	// For example, SunnyQUIC is stateful: it multiplexes each request over one
+	// shared QUIC connection.
 	carrierClients      map[string]transport.Client
 	carrierClientsMutex sync.Mutex
 
@@ -57,7 +58,7 @@ func NewClient(routing *conf.Routing, outbounds map[string]*conf.ProxyNode,
 }
 
 func (c *client) DialTCP(ctx context.Context, addr *transport.SocketAddr) (net.Conn, error) {
-	// default to direct if no routing is configured
+	// Use the direct policy if no routing is configured.
 	policy := conf.DirectPolicy
 	if c.routing != nil {
 		policy = c.match(addr)
@@ -78,8 +79,9 @@ func (c *client) DialTCP(ctx context.Context, addr *transport.SocketAddr) (net.C
 		if err != nil {
 			return nil, err
 		}
-		// Only outbounds are reached over a transport, and a policy can name an
-		// outbound only when routing is configured, so c.routing isn't nil here.
+		// The router reaches only outbounds over a transport. A policy can name
+		// an outbound only if routing is configured, so c.routing is not nil
+		// here.
 		policy = fmt.Sprintf("%v (over %v)", policy, c.routing.Transport.Protocol())
 	}
 	log.Info("routing",
@@ -112,10 +114,10 @@ func (c *client) match(addr *transport.SocketAddr) string {
 	return ""
 }
 
-// getCarrierClient returns the cached carrier client for the given outbound,
-// building and caching it on first use. The global TCP transport type is
-// immutable after configuration, so a cached client stays valid for the
-// router's lifetime.
+// getCarrierClient returns the cached carrier client for the given outbound. If
+// the client is not in the cache, getCarrierClient builds it and caches it. The
+// global TCP transport type does not change after configuration, so a cached
+// client stays valid for the lifetime of the router.
 func (c *client) getCarrierClient(outboundName string) (transport.Client, error) {
 	c.carrierClientsMutex.Lock()
 	defer c.carrierClientsMutex.Unlock()
@@ -160,8 +162,8 @@ func (c *client) updateRouting() {
 		return
 	}
 
-	// No read lock is needed because this is the only goroutine that writes
-	// c.routing.Rules.
+	// A read lock is not necessary, because this goroutine is the only one that
+	// writes c.routing.Rules.
 	newRules, err := c.routing.Rules.CopyWithNewRulesData(c.ruleDBFilePath)
 	if err != nil {
 		log.WarnWithError("fail to update rules' 'matcher'", err)

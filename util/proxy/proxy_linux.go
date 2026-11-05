@@ -31,8 +31,8 @@ func SetSystemProxy(host string, port uint16, userPassword *transport.UserPasswo
 
 	kdeProxyHostWithPort := netutil.JoinHostPort(host, port)
 	if !userPassword.IsEmpty() {
-		// There is a KDE bug where it fails to set a URL containing both
-		// authentication information and an IPv6 address (e.g.,
+		// Because of a KDE bug, KDE cannot set a URL that contains both
+		// authentication info and an IPv6 address (for example,
 		// http://username:password@[::1]:1080).
 		kdeProxyHostWithPort = url.UserPassword(userPassword.Username, userPassword.Password).String() + "@" + kdeProxyHostWithPort
 	}
@@ -81,8 +81,8 @@ func gnomeProxySettingCmd(schema, key, value string) []string {
 	return []string{"gsettings", "set", schema, key, value}
 }
 
-// gvariantString quotes s as a GVariant text format string so that gsettings
-// doesn't parse or reject values containing quotes or backslashes.
+// gvariantString quotes s as a string in the GVariant text format, so that
+// gsettings does not parse or reject values that contain quotes or backslashes.
 // https://docs.gtk.org/glib/gvariant-text-format.html#strings
 func gvariantString(s string) string {
 	return "'" + strings.NewReplacer(`\`, `\\`, `'`, `\'`).Replace(s) + "'"

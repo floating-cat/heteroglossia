@@ -118,7 +118,8 @@ func (matcher *Matcher) SetupRulesData(rulesQueryStore *DomainIPSetRulesQuerySto
 					}
 					matcher.domainFullAndSuffixMatcher.addDomainSuffixRule(domain)
 				case domainKeyword:
-					// MatchDomain lowercases the domain before matching
+					// MatchDomain lowercases the domain before it matches the
+					// domain.
 					domainKeywords = append(domainKeywords, strings.ToLower(domain))
 				case domainRegex:
 					regex, err := compileDomainRegex(domain)
@@ -199,12 +200,13 @@ func validateDomainRule(domain string) error {
 	return nil
 }
 
-// compileDomainRegex compiles pattern to match domains regardless of case.
+// compileDomainRegex compiles pattern into a case-insensitive regex for
+// domains.
 func compileDomainRegex(pattern string) (*regexp.Regexp, error) {
 	regex, err := regexp.Compile("(?i)" + pattern)
 	if err != nil {
-		// Prefer the error for the pattern itself, which doesn't show the
-		// "(?i)" the user didn't write.
+		// If the pattern itself has an error, use that error. It does not show
+		// the "(?i)" that the user did not write.
 		_, patternErr := regexp.Compile(pattern)
 		if patternErr != nil {
 			err = patternErr
@@ -214,7 +216,7 @@ func compileDomainRegex(pattern string) (*regexp.Regexp, error) {
 	return regex, nil
 }
 
-// bart.Fast doesn't support IPv4-in-IPv6 addresses, so unmap them
+// bart.Fast does not support IPv4-in-IPv6 addresses, so unmap them.
 func toPrefixUnmapped(ip netip.Addr, bits int) (netip.Prefix, error) {
 	if ip.Is4In6() {
 		return errors.WithStack2(ip.Unmap().Prefix(bits - 96))

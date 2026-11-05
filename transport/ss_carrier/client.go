@@ -15,8 +15,9 @@ type client struct {
 	serverHostWithPort string
 	preSharedKey       []byte
 	aeadOverhead       int
-	// A function to randomly pick Ex2 and 5 mentioned here
-	// https://gfw.report/publications/usenixsecurity23/en/.
+	// exPicker is a function that randomly selects the Ex2 or the Ex5 exemption
+	// from this paper:
+	// https://gfw.report/publications/usenixsecurity23/en/
 	exPicker func() int
 }
 

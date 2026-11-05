@@ -18,10 +18,10 @@ import (
 )
 
 // server serves Trojan and NaiveProxy on the same TLS port. After the TLS
-// handshake, it peeks at the first bytes of each connection: one that starts
-// with the Trojan password hash goes to the Trojan server, and any other goes
-// to the NaiveProxy server, which serves the fallback site to everything but
-// authenticated HTTP/2 CONNECT requests.
+// handshake, it peeks at the first bytes of each connection. If a connection
+// starts with the Trojan password hash, it goes to the Trojan server. All other
+// connections go to the NaiveProxy server. The NaiveProxy server serves the
+// fallback site to all requests except authenticated HTTP/2 CONNECT requests.
 type server struct {
 	listenHostWithPort string
 	host               string
@@ -49,8 +49,8 @@ func (s *server) ListenAndServe(ctx context.Context) error {
 		return err
 	}
 
-	// net/http serves listeners, so serve hands the NaiveProxy server its
-	// connections through naiveproxyLn.
+	// net/http serves listeners, not single connections, so serve gives the
+	// NaiveProxy server its connections through naiveproxyLn.
 	naiveproxyLn := netutil.NewConnListener(ctx)
 	defer func() { _ = naiveproxyLn.Close() }()
 	go func() {
@@ -68,8 +68,8 @@ func (s *server) ListenAndServe(ctx context.Context) error {
 	})
 }
 
-// serve hands conn to the Trojan carrier when the first few bytes match the
-// Trojan protocol, unless it hands conn to the NaiveProxy server.
+// serve gives conn to the Trojan carrier if the first few bytes match the
+// Trojan protocol. If not, serve gives conn to the NaiveProxy server.
 func (s *server) serve(ctx context.Context, conn *tls.Conn, naiveproxyLn *netutil.ConnListener) error {
 	bufReader := ioutil.GetBufioReader(conn)
 	defer ioutil.PutBufioReader(bufReader)
@@ -87,8 +87,8 @@ func (s *server) serve(ctx context.Context, conn *tls.Conn, naiveproxyLn *netuti
 		return err
 	}
 
-	// The NaiveProxy server keeps reading conn after bufReader goes back to the
-	// pool, so it gets a copy of the buffered bytes.
+	// The NaiveProxy server continues to read conn after bufReader returns to
+	// the pool, so give the server a copy of the buffered bytes.
 	unreadBs := bytes.Clone(ioutil.BufferedBytes(bufReader))
 	naiveproxyLn.Push(ioutil.NewBytesReadPreloadTLSConn(unreadBs, conn))
 	return nil

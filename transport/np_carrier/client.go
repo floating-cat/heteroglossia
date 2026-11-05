@@ -24,9 +24,9 @@ type client struct {
 	tlsConfig          *tls.Config
 	transport          *http.Transport
 
-	// NaiveProxy multiplexes every CONNECT tunnel over a single HTTP/2
-	// connection, so clientConn is built once and reused until it can no
-	// longer take new requests.
+	// NaiveProxy multiplexes each CONNECT tunnel over a single HTTP/2
+	// connection, so getConn builds clientConn once. Then it uses clientConn
+	// again until clientConn cannot take new requests.
 	clientConn      *clientConn
 	clientConnMutex sync.Mutex
 }
@@ -38,12 +38,12 @@ type clientConn struct {
 	localAddr  net.Addr
 	remoteAddr net.Addr
 	// padding reports whether the latest CONNECT response from the server
-	// supports padding
+	// supports padding.
 	padding atomic.Bool
 }
 
-// dialedConnKey is the context key under which getConn hands its already
-// dialed TLS connection to the transport's DialTLSContext.
+// dialedConnKey is the context key that getConn uses to give its dialed TLS
+// connection to the DialTLSContext of the transport.
 type dialedConnKey struct{}
 
 func NewClient(proxyNode *conf.ProxyNode, tlsKeyLog bool) (transport.Client, error) {
@@ -95,9 +95,8 @@ func (c *client) DialTCP(ctx context.Context, addr *transport.SocketAddr) (net.C
 	// been determined from the first response, and it's unknown whether to
 	// send padded or unpadded payload for "Fast Open".
 	// https://github.com/klzgrad/naiveproxy#opt-in-of-padding-protocol
-	// Enables "Fast Open" when the server supports padding and disables it
-	// when the server's padding support is unknown or the server does not
-	// support padding.
+	// Use "Fast Open" only if the server supports padding. Do not use it if the
+	// server does not support padding, or if its padding support is not known.
 	if clientConn.padding.Load() {
 		return clientConn.fastOpen(req, host, pipeWriter), nil
 	}
@@ -116,10 +115,12 @@ func (c *client) DialTCP(ctx context.Context, addr *transport.SocketAddr) (net.C
 		closeFunc, pipeWriter.Close, clientConn.localAddr, clientConn.remoteAddr), nil
 }
 
-// fastOpen returns a conn right away without waiting for the CONNECT response,
-// so the payload follows the request instead of a round trip later.
+// fastOpen returns a conn immediately and does not wait for the CONNECT
+// response. Thus, the payload goes immediately after the request, not one round
+// trip later.
 func (c *clientConn) fastOpen(req *http.Request, host string, pipeWriter *io.PipeWriter) net.Conn {
-	// Cancel the request if the client is closed before the response arrives.
+	// Cancel the request if the caller closes the returned conn before the
+	// response arrives.
 	ctx, cancel := context.WithCancel(req.Context())
 	req = req.WithContext(ctx)
 	body := &pendingBody{done: make(chan struct{})}
@@ -159,15 +160,15 @@ func (c *clientConn) connect(req *http.Request, host string) (io.ReadCloser, boo
 	return resp.Body, padding, nil
 }
 
-// getConn returns a live HTTP/2 connection to the NaiveProxy server, dialing a
-// new one when none is cached or the cached one can no longer take requests.
-// It reserves a request slot on the connection, which the caller must use up
-// with RoundTrip or give back with Release.
+// getConn returns a live HTTP/2 connection to the NaiveProxy server. It dials a
+// new connection if there is no cached connection, or if the cached connection
+// cannot take more requests. It reserves a request slot on the connection. The
+// caller must use this slot with RoundTrip, or return it with Release.
 func (c *client) getConn(ctx context.Context) (*clientConn, error) {
 	c.clientConnMutex.Lock()
 	defer c.clientConnMutex.Unlock()
-	// Reserve a slot rather than only checking Available(), so no other caller
-	// can take it before this caller's RoundTrip starts.
+	// Do not only check Available(). Reserve a slot, so that no other caller
+	// can take it before the RoundTrip of this caller starts.
 	if c.clientConn != nil && c.clientConn.clientConn.Reserve() == nil {
 		return c.clientConn, nil
 	}
@@ -182,8 +183,8 @@ func (c *client) getConn(ctx context.Context) (*clientConn, error) {
 		_ = tlsConn.Close()
 		return nil, errors.Newf("fail to complete the TLS handshake with the server %v: %w", c.serverHostWithPort, err)
 	}
-	// The transport falls back to HTTP/1.1 when "h2" isn't negotiated, which
-	// NaiveProxy doesn't speak.
+	// If the TLS handshake does not negotiate "h2", the transport uses
+	// HTTP/1.1. NaiveProxy does not use HTTP/1.1.
 	if tlsConn.ConnectionState().NegotiatedProtocol != "h2" {
 		_ = tlsConn.Close()
 		return nil, errors.Newf("server %v didn't negotiate HTTP/2", c.serverHostWithPort)

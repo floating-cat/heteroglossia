@@ -15,8 +15,8 @@ type server struct {
 	listenHostWithPort string
 	preSharedKey       []byte
 	aeadOverhead       int
-	// We can use '[16]byte' here actually, but we still use string here
-	// because we may support "2022-blake3-aes-256-gcm" later which uses '[32]byte'.
+	// '[16]byte' can work here. But this code uses string, because a later
+	// version may support "2022-blake3-aes-256-gcm", which uses '[32]byte'.
 	saltPool *saltPool[string]
 
 	targetClient transport.Client
@@ -48,7 +48,8 @@ func (s *server) ListenAndServe(ctx context.Context) error {
 func (s *server) serve(ctx context.Context, conn *net.TCPConn) error {
 	//goland:noinspection GoResourceLeak
 	serverConn := newServerConn(conn, s.preSharedKey, s.aeadOverhead, s.saltPool)
-	// this is needed to get the access address for 'targetClient'
+	// Read the first payload of the client to find the access address for
+	// 'targetClient'.
 	err := serverConn.readClientFirstPayload()
 	if err != nil {
 		return err

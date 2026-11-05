@@ -55,8 +55,8 @@ func TestHTTPServerSendsEachRequestToItsHost(t *testing.T) {
 	}
 }
 
-// TestHTTPServerRelaysPipelinedRequests checks that requests a client sends
-// without waiting for the earlier responses all get their responses.
+// TestHTTPServerRelaysPipelinedRequests checks that a client receives all
+// responses when it sends its requests before the earlier responses arrive.
 func TestHTTPServerRelaysPipelinedRequests(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, r.URL.Path)
@@ -87,12 +87,12 @@ func TestHTTPServerRelaysPipelinedRequests(t *testing.T) {
 	}
 }
 
-// TestHTTPServerRepliesForbiddenWhenRejected checks that a client gets a
-// Forbidden response when the outbound rejects the target.
+// TestHTTPServerRepliesForbiddenWhenRejected checks that a client receives a
+// Forbidden response if the outbound rejects the target.
 func TestHTTPServerRepliesForbiddenWhenRejected(t *testing.T) {
 	serverAddr := testutil.StartTCPServerAndServe(t, func(ctx context.Context, conn net.Conn) error {
-		// Don't check the error on the server side, because an error
-		// is expected when the connection is rejected.
+		// Do not check the error on the server side, because Serve returns an
+		// error if the outbound rejects the connection.
 		_ = NewServer(&transport.UserPassword{}, reject.Client).Serve(ctx, conn)
 		return nil
 	})
@@ -102,8 +102,9 @@ func TestHTTPServerRepliesForbiddenWhenRejected(t *testing.T) {
 	must.EqOp(t, http.StatusForbidden, resp.StatusCode)
 }
 
-// TestHTTPServerRelaysResponseEndedByClose checks that a client gets the end of
-// a response whose length is only known when the target closes the connection.
+// TestHTTPServerRelaysResponseEndedByClose checks that a client receives the
+// end of a response. The length of this response is known only when the target
+// closes the connection.
 func TestHTTPServerRelaysResponseEndedByClose(t *testing.T) {
 	ln, err := net.Listen("tcp", netutil.IPv4LocalhostAnyPort)
 	must.NoError(t, err)

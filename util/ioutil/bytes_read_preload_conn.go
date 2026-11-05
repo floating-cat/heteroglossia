@@ -34,12 +34,12 @@ func (c *bytesReadPreloadConn) Read(p []byte) (n int, err error) {
 	} else {
 		c.preloadBs = c.preloadBs[n:]
 	}
-	// Return directly because the documentation says:
+	// Return immediately, because the io.Reader documentation says:
 	// If some data is available but not len(p) bytes, Read conventionally
 	// returns what is available instead of waiting for more.
-	// If we try to read here, it will not send the preload bytes and will
-	// be stuck in reading. And the server is still waiting for the first
-	// request and won't send anything back.
+	// If Read also reads from the connection here, the caller cannot send the
+	// preload bytes, and Read blocks. The server still waits for the first
+	// request, so it does not send data back.
 	return n, nil
 }
 

@@ -49,9 +49,10 @@ func (pr *paddingReader) Read(p []byte) (n int, err error) {
 		}
 		pr.payloadRemaining = int(binary.BigEndian.Uint16(header[:2]))
 		pr.paddingRemaining = int(header[2])
-		// paddingWriter never sends a frame with an empty payload and only
-		// padding, and neither does upstream NaiveProxy as far as we know, but
-		// handling it keeps the reader robust against peers that do.
+		// paddingWriter never sends a frame that has an empty payload and only
+		// padding. As far as we know, upstream NaiveProxy also never sends one.
+		// The reader still accepts these frames, in case another peer sends
+		// them.
 		if pr.payloadRemaining == 0 {
 			err := pr.discardPadding()
 			if err != nil {

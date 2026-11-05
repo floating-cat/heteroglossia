@@ -106,7 +106,7 @@ type Routing struct {
 
 type Transport struct {
 	TCP TCPTransport `json:"tcp"`
-	// UDP is not used yet; it will be supported later.
+	// hg does not use UDP yet. A later version will support it.
 	UDP string `json:"udp"`
 }
 

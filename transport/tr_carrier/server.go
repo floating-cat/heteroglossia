@@ -58,8 +58,8 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	})
 }
 
-// serve serves conn and closes it, unless it hands conn to the fallback site,
-// which closes conn when done.
+// serve serves conn and closes it. But if serve gives conn to the fallback
+// site, the fallback site closes conn when it is done.
 func (s *Server) serve(ctx context.Context, conn net.Conn) error {
 	bufReader := ioutil.GetBufioReader(conn)
 	defer ioutil.PutBufioReader(bufReader)
@@ -76,22 +76,25 @@ func (s *Server) serve(ctx context.Context, conn net.Conn) error {
 		return err
 	}
 
-	// The fallback site keeps reading conn after bufReader goes back to the
-	// pool, so it gets a copy of the buffered bytes.
+	// The fallback site continues to read conn after bufReader returns to the
+	// pool, so give the site a copy of the buffered bytes.
 	unreadBs := bytes.Clone(ioutil.BufferedBytes(bufReader))
 	//goland:noinspection GoResourceLeak
 	s.fallbackHTTPServer.Serve(ioutil.NewBytesReadPreloadConn(unreadBs, conn), "Trojan carrier")
 	return nil
 }
 
-// HasPasswordHash reports whether r starts with the Trojan password hash
-// followed by CRLF. It only peeks at the data, so the data remains unread
-// afterward. It returns false if the first line ends before the password hash
-// and its trailing CRLF, regardless of whether the line ends with CRLF or a
-// bare LF. This prevents clients using another protocol, such as those sending
-// a normal HTTP request, from being left waiting for bytes they will never
-// send. It also returns false without an error if r reaches EOF before all of
-// the header like data arrives.
+// HasPasswordHash reports whether r starts with the Trojan password hash and a
+// CRLF. It only peeks at the data, so the data stays unread.
+//
+// It returns false if the first line ends before the password hash and its
+// CRLF. The line can end with a CRLF or with a bare LF. This makes sure that a
+// client of another protocol does not wait forever while the server waits for
+// bytes that the client never sends. An example is a client that sends a normal
+// HTTP request.
+//
+// It also returns false without an error if r reaches EOF before all of the
+// header-like data arrives.
 func (s *Server) HasPasswordHash(r *bufio.Reader) (bool, error) {
 	hashLen := len(s.passwordHash)
 	for i := range hashLen + len(crlf) {
@@ -103,10 +106,11 @@ func (s *Server) HasPasswordHash(r *bufio.Reader) (bool, error) {
 			return false, errors.WithStack(err)
 		}
 
-		// Read one line so our server behaves like a normal HTTP server. An LF
-		// ends the line, with or without a CR before it, so an LF anywhere but
-		// right after the password hash and CR means the request doesn't
-		// match the Trojan protocol format.
+		// Read one line, so that this server acts like a normal HTTP server. An
+		// LF ends the line, with or without a CR before it. Thus, the LF must
+		// be immediately after the password hash and CR. An LF at any other
+		// position means that the request does not match the Trojan protocol
+		// format.
 		if header[i] == crlf[1] {
 			return i == hashLen+1 && header[hashLen] == crlf[0] &&
 				subtle.ConstantTimeCompare(header[:hashLen], s.passwordHash[:]) == 1, nil

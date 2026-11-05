@@ -125,7 +125,8 @@ func extractHgBinaryTarGz(tarGzFile *os.File, dstFilepath string) error {
 }
 
 // replaceFile replaces dstFilepath with the content of src. The new file keeps
-// the permissions of the file it replaces, or uses perm if there's none.
+// the permissions of the file that it replaces. If there is no file to replace,
+// the new file uses perm.
 func replaceFile(src io.Reader, perm os.FileMode, dstFilepath string) error {
 	err := os.MkdirAll(filepath.Dir(dstFilepath), 0755)
 	if err != nil {
@@ -142,7 +143,8 @@ func replaceFile(src io.Reader, perm os.FileMode, dstFilepath string) error {
 	}
 
 	if runtime.GOOS == "windows" {
-		// Windows can't overwrite a running executable, but it can rename it.
+		// Windows cannot overwrite an executable file while it runs, but it can
+		// rename the file.
 		err = os.Rename(dstFilepath, dstFilepath+".old")
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return errors.WithStack(err)
@@ -151,8 +153,8 @@ func replaceFile(src io.Reader, perm os.FileMode, dstFilepath string) error {
 	return errors.WithStack(os.Rename(newFilepath, dstFilepath))
 }
 
-// writeFile closes the file before returning, since Windows can't rename a file
-// that is still open.
+// writeFile closes the file before it returns, because Windows cannot rename a
+// file that is still open.
 func writeFile(filePath string, src io.Reader, perm os.FileMode) (err error) {
 	file, err := os.Create(filePath)
 	if err != nil {

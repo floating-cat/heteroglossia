@@ -19,11 +19,12 @@ func AuthPassword(password *conf.Password) string {
 	return passwordutil.DeriveBase64(password[:], "hg/sunnyquic/auth-password/v1")
 }
 
-// toStatelessResetKey deterministically derives the QUIC stateless reset key
-// from the server password. Deriving it from the stable password keeps the
-// key constant across reboots (so previously issued reset tokens stay valid)
-// without persisting extra state, while a dedicated HKDF info string keeps
-// it separate from the authentication hash.
+// toStatelessResetKey derives the QUIC stateless reset key from the server
+// password. The same password always gives the same key. The password is
+// stable, so the key stays the same after a reboot, and reset tokens from
+// before the reboot stay valid. This does not need extra stored state. A
+// dedicated HKDF info string keeps the key separate from the authentication
+// hash.
 // https://quic-go.net/docs/quic/transport/#stateless-reset
 func toStatelessResetKey(password *conf.Password) *quic.StatelessResetKey {
 	var key = new(quic.StatelessResetKey)

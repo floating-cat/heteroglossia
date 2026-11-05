@@ -100,8 +100,9 @@ func (c *serverQUICConn) handleAuthCommand(stream *quic.Stream) error {
 	return nil
 }
 
-// waitForAuthAndHandshake blocks until the connection is authenticated and,
-// since commands may arrive as 0-RTT data, until the handshake is complete.
+// waitForAuthAndHandshake blocks until the connection is authenticated and the
+// handshake is complete. It waits for the handshake because commands may arrive
+// as 0-RTT data.
 func (c *serverQUICConn) waitForAuthAndHandshake() error {
 	select {
 	case <-c.ctx.Done():
@@ -110,8 +111,8 @@ func (c *serverQUICConn) waitForAuthAndHandshake() error {
 	}
 	select {
 	case <-c.quicConn.Context().Done():
-		// connection closed before handshake completion, e.g., due to
-		// handshake failure
+		// The connection closed before the handshake completed, for example
+		// because the handshake failed.
 		return errors.WithStack(context.Cause(c.quicConn.Context()))
 	case <-c.quicConn.HandshakeComplete():
 		return nil

@@ -23,7 +23,8 @@ func runAll(cmds ...[]string) error {
 	return nil
 }
 
-// runEach runs every command even if some of them fail and returns all errors.
+// runEach runs all the commands, even if some of them fail. It returns all
+// errors.
 func runEach(cmds ...[]string) error {
 	var err error
 	for _, cmd := range cmds {

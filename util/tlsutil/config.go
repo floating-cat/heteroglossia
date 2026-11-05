@@ -33,9 +33,9 @@ type tlsServerConfigKey struct {
 
 const tlsKeyLogFilepath = "logs/tls_key.log"
 
-// NewClientConfig returns a new config for TLS connections to host, which
-// trusts the certificate in tlsCustomCertFile instead of the system's root
-// certificates if it isn't empty.
+// NewClientConfig returns a new config for TLS connections to host. If
+// tlsCustomCertFile is not empty, the config trusts the certificate in this
+// file instead of the root certificates of the system.
 func NewClientConfig(host string, tlsCustomCertFile string, tlsKeyLog bool, http3 bool) (*tls.Config, error) {
 	var tlsConfig *tls.Config
 	if tlsCustomCertFile == "" {
@@ -76,8 +76,8 @@ func NewClientConfig(host string, tlsCustomCertFile string, tlsKeyLog bool, http
 	return tlsConfig, nil
 }
 
-// openTLSKeyLogFile opens the file that the TLS keys are logged to, which is
-// removed when the program terminates.
+// openTLSKeyLogFile opens the file for the TLS key log. The program removes
+// this file when it exits.
 func openTLSKeyLogFile() (*os.File, error) {
 	err := os.MkdirAll(path.Dir(tlsKeyLogFilepath), 0700)
 	if err != nil {
@@ -107,9 +107,10 @@ func ServerConfig(host string, tlsCertKeyPair *conf.TLSCertKeyPair, http3 bool) 
 	}
 
 	if tlsCertKeyPair == nil {
-		// Use context.Background() for reusing the same tls.Config for
-		// different server types, otherwise cancel one context can stop
-		// tls.Config used by others.
+		// Use context.Background(), so that different server types can use the
+		// same tls.Config. If the config used the context of one server, that
+		// server could cancel the context. This would stop the config for the
+		// other servers too.
 		tlsConfig = newAutoCertConfig(context.Background(), host)
 	} else {
 		cert, err := tls.LoadX509KeyPair(tlsCertKeyPair.CertFile, tlsCertKeyPair.KeyFile)
@@ -122,8 +123,9 @@ func ServerConfig(host string, tlsCertKeyPair *conf.TLSCertKeyPair, http3 bool) 
 	tlsH3Config.NextProtos = nextProtos(true)
 	tlsConfig.NextProtos = nextProtos(false)
 	if tlsCertKeyPair == nil {
-		// The connections of the tls-alpn-01 challenge, which autocert tries
-		// first, only offer this protocol, so their handshakes fail without it.
+		// autocert tries the tls-alpn-01 challenge first. The connections of
+		// this challenge offer only this protocol, so their handshakes fail
+		// without it.
 		tlsConfig.NextProtos = append(tlsConfig.NextProtos, acme.ALPNProto)
 	}
 	tlsServerConfigMap[tlsServerConfigKey{host, false}] = tlsConfig

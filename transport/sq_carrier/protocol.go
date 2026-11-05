@@ -16,7 +16,8 @@ const (
 	connCloseErrDesc                            = ""
 	streamConnCloseErrCode quic.StreamErrorCode = 0
 
-	// authTimeout bounds how long a proxy request waits for its connection to be
-	// authenticated before being rejected.
+	// authTimeout is the maximum time that a proxy request waits for the
+	// authentication of its connection. After this time, the server rejects the
+	// request.
 	authTimeout = 15 * time.Second
 )

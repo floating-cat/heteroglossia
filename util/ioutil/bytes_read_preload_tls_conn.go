@@ -5,9 +5,9 @@ import (
 	"net"
 )
 
-// bytesReadPreloadTLSConn is a bytesReadPreloadConn over a TLS connection that
-// also exposes its ConnectionState, so net/http still serves HTTP/2 over it
-// when "h2" was negotiated by ALPN.
+// bytesReadPreloadTLSConn is a bytesReadPreloadConn over a TLS connection. It
+// also exposes the ConnectionState of the connection, so that net/http still
+// serves HTTP/2 over it if ALPN negotiated "h2".
 type bytesReadPreloadTLSConn struct {
 	*bytesReadPreloadConn
 	tlsConn *tls.Conn

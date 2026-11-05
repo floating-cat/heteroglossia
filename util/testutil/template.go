@@ -36,18 +36,18 @@ func TestClientServerConnection(t *testing.T, newClient NewClientFunc, newServer
 	testRequestSuccess(t, httpClient, targetServer.URL)
 }
 
-// TestServerSpeaksFirst checks that the client reads data from the target
-// before sending anything, as required by server-speaks-first protocols such
-// as MySQL and SMTP.
+// TestServerSpeaksFirst checks that the client can read data from the target
+// before it sends data. Server-speaks-first protocols, such as MySQL and SMTP,
+// need this.
 func TestServerSpeaksFirst(t *testing.T, newClient NewClientFunc, newServer NewServerFunc) {
 	t.Helper()
 	hg := startTestServer(t, newServer)
 	client, err := newClient(toProxyNode(hg))
 	must.NoError(t, err)
 
-	// Dial twice, because some clients set up later connections differently,
-	// e.g., np_carrier's uses "Fast Open" once it knows the server supports
-	// padding.
+	// Dial two times, because some clients make later connections in a
+	// different way. For example, the np_carrier client uses "Fast Open" after
+	// it knows that the server supports padding.
 	for range 2 {
 		const greeting = "220 ready\r\n"
 		targetAddr := startTCPStringServer(t, greeting)
@@ -60,9 +60,9 @@ func TestServerSpeaksFirst(t *testing.T, newClient NewClientFunc, newServer NewS
 	}
 }
 
-// TestClientWritesAfterFirstWriteDelay checks that data the client writes
-// after netutil.FirstWriteDelay, when the first request has already been sent
-// without any payload, still reaches the target intact.
+// TestClientWritesAfterFirstWriteDelay checks that data reaches the target
+// intact if the client writes it after netutil.FirstWriteDelay. At that time,
+// the client already sent the first request without a payload.
 func TestClientWritesAfterFirstWriteDelay(t *testing.T, newClient NewClientFunc, newServer NewServerFunc) {
 	t.Helper()
 	hg := startTestServer(t, newServer)
@@ -77,7 +77,8 @@ func TestClientWritesAfterFirstWriteDelay(t *testing.T, newClient NewClientFunc,
 	}()
 	time.Sleep(2 * netutil.FirstWriteDelay)
 
-	// Larger than a Shadowsocks chunk, so the payload spans several of them.
+	// The payload is larger than a Shadowsocks chunk, so it spans several
+	// chunks.
 	payload := make([]byte, 200_000)
 	randutil.Read(payload)
 	writeErr := make(chan error, 1)
@@ -117,9 +118,9 @@ func readAll(t *testing.T, conn net.Conn) []byte {
 	}
 }
 
-// TestServerServesFallbackWithWrongProtocol A request with invalid protocols
-// should be served the fallback site as if the server were a normal HTTPS
-// server.
+// TestServerServesFallbackWithWrongProtocol checks that the server serves the
+// fallback site to a request with invalid protocols. This makes the server look
+// like a normal HTTPS server.
 func TestServerServesFallbackWithWrongProtocol(t *testing.T, newServer NewServerFunc) {
 	t.Helper()
 	hg := startTestServer(t, newServer)
@@ -134,9 +135,9 @@ func TestServerServesFallbackWithWrongProtocol(t *testing.T, newServer NewServer
 	testRequestSuccess(t, httpClient, addr)
 }
 
-// TestServerRejectsPlainHTTP A plain HTTP request sent to the TLS port should
-// get the 400 response that net/http's HTTPS server sends, as if the server
-// were a normal HTTPS server.
+// TestServerRejectsPlainHTTP checks that a plain HTTP request to the TLS port
+// receives the 400 response that the HTTPS server of net/http sends. This makes
+// the server look like a normal HTTPS server.
 func TestServerRejectsPlainHTTP(t *testing.T, newServer NewServerFunc) {
 	t.Helper()
 	hg := startTestServer(t, newServer)
@@ -156,9 +157,10 @@ func TestServerRejectsPlainHTTP(t *testing.T, newServer NewServerFunc) {
 // ServeFunc serves a single proxy connection.
 type ServeFunc func(ctx context.Context, conn net.Conn) error
 
-// TestHTTPSOCKSServer checks that the proxy server created by newServeFunc,
-// which speaks the protocol of proxyScheme, forwards a request only when the
-// client sends the authentication info the server requires.
+// TestHTTPSOCKSServer checks the proxy server that newServeFunc creates. This
+// server uses the protocol of proxyScheme. The test checks that the server
+// forwards a request only if the client sends the authentication info that the
+// server requires.
 func TestHTTPSOCKSServer(t *testing.T, proxyScheme string,
 	newServeFunc func(userPassword *transport.UserPassword) ServeFunc) {
 	t.Helper()
@@ -178,9 +180,9 @@ func TestHTTPSOCKSServer(t *testing.T, proxyScheme string,
 		serverUserPassword *transport.UserPassword
 		clientUserInfo     *url.Userinfo
 		targetServer       *httptest.Server
-		// socksErr is the error a SOCKS5 client gets when the server rejects
-		// it, and is empty when the server accepts it. An HTTP client gets a
-		// 407 response instead.
+		// socksErr is the error that a SOCKS5 client receives if the server
+		// rejects it. It is empty if the server accepts the client. An HTTP
+		// client receives a 407 response instead.
 		socksErr string
 	}{
 		{"no auth", emptyUserPassword, nil, httpServer, ""},
@@ -193,8 +195,8 @@ func TestHTTPSOCKSServer(t *testing.T, proxyScheme string,
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			proxyAddr := StartTCPServerAndServe(t, func(ctx context.Context, conn net.Conn) error {
-				// Don't check the error on the server side, because an error
-				// is expected when auth fails in this test.
+				// Do not check the error on the server side, because the server
+				// returns an error if authentication fails in this test.
 				_ = newServeFunc(tt.serverUserPassword)(ctx, conn)
 				return nil
 			})

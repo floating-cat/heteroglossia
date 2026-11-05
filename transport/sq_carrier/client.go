@@ -23,9 +23,10 @@ type client struct {
 	authCmdBytes       []byte
 	tlsConfig          *tls.Config
 
-	// quicConn caches the shared QUIC connection. SunnyQUIC multiplexes every TCP
-	// proxy request as a separate stream over a single authenticated
-	// connection, so it is dialed lazily and reused.
+	// quicConn caches the shared QUIC connection. SunnyQUIC multiplexes each
+	// TCP proxy request as a separate stream over a single authenticated
+	// connection. getQUICConn dials this connection only when a request needs
+	// it, and then uses it again.
 	quicConn      *quic.Conn
 	quicConnMutex sync.Mutex
 }
@@ -64,8 +65,9 @@ func (c *client) DialTCP(ctx context.Context, addr *transport.SocketAddr) (net.C
 	return streamConn, nil
 }
 
-// getQUICConn returns a live authenticated QUIC connection, dialing a new
-// one if none exists yet or the previous one has been closed.
+// getQUICConn returns a live authenticated QUIC connection. It dials a new
+// connection if no connection exists yet, or if the previous connection is
+// closed.
 func (c *client) getQUICConn(ctx context.Context) (*quic.Conn, error) {
 	c.quicConnMutex.Lock()
 	defer c.quicConnMutex.Unlock()
@@ -87,10 +89,11 @@ func (c *client) getQUICConn(ctx context.Context) (*quic.Conn, error) {
 	return conn, nil
 }
 
-// authenticate delivers the authentication command over conn and waits for
-// the handshake to complete. Authentication is idempotent, so it is safe both
-// as 0-RTT data and to re-send: if the server rejects 0-RTT, the early data is
-// discarded, so it re-sends once the 1-RTT handshake is up.
+// authenticate sends the authentication command over conn and waits for the
+// handshake to complete. Authentication is idempotent, so it is safe to send it
+// as 0-RTT data and to send it again. If the server rejects 0-RTT, the server
+// discards the early data. Then authenticate sends the command again after the
+// 1-RTT handshake is complete.
 func (c *client) authenticate(ctx context.Context, conn *quic.Conn) error {
 	var sentAs0RTT bool
 	select {

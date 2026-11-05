@@ -24,14 +24,15 @@ func newSaltPool[T comparable]() *saltPool[T] {
 
 const retainDuration = 60 * time.Second
 
-// addIfAbsent atomically checks whether salt has been seen within
-// retainDuration and, if not, records it. It returns true if the salt is
-// new (no replay), false if the salt was already present (replay detected).
+// addIfAbsent atomically checks if the pool saw salt within retainDuration. If
+// not, it records salt. It returns true if the salt is new, which means that
+// there is no replay. It returns false if the salt is already in the pool,
+// which means that there is a replay.
 //
-// The check and the insert are performed under a single lock acquisition so
-// that two concurrent sessions presenting the same salt cannot both observe
-// it as new before either records it (a Time-of-check to time-of-use race
-// that would defeat replay protection).
+// addIfAbsent does the check and the insert under a single lock acquisition.
+// Thus, two concurrent sessions with the same salt cannot both see it as new
+// before one of them records it. That time-of-check to time-of-use race would
+// defeat the replay protection.
 func (p *saltPool[T]) addIfAbsent(salt T) bool {
 	p.mutex.Lock()
 	defer p.mutex.Unlock()

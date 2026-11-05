@@ -11,8 +11,8 @@ import (
 func listenEndSignalAndRunHandler() {
 	end := make(chan os.Signal, 1)
 	// https://pkg.go.dev/os/signal#hdr-Windows
-	// These are the only signals Go delivers on Windows: Ctrl+C and Ctrl+Break
-	// arrive as os.Interrupt, and console close, logoff and shutdown events as
+	// On Windows, Go delivers only these signals. Ctrl+C and Ctrl+Break arrive
+	// as os.Interrupt. Console close, logoff, and shutdown events arrive as
 	// syscall.SIGTERM.
 	signal.Notify(end, os.Interrupt, syscall.SIGTERM)
 

@@ -35,7 +35,7 @@ where ip_set_tags.name = ?
 )
 
 // DomainIPSetRulesQueryStore opens the rules database on the first query, so
-// rules that don't use the database don't need the file to exist.
+// the file does not have to exist if no rule uses the database.
 type DomainIPSetRulesQueryStore struct {
 	ruleDBFilePath string
 	db             *sql.DB
@@ -53,7 +53,7 @@ func (store *DomainIPSetRulesQueryStore) Close() {
 
 func (store *DomainIPSetRulesQueryStore) query(query string, tag string) (*sql.Rows, error) {
 	if store.db == nil {
-		// sql.Open doesn't check file existence, so we check it manually
+		// sql.Open does not check if the file exists, so check it here.
 		_, err := os.Stat(store.ruleDBFilePath)
 		if err != nil {
 			return nil, errors.WithStack(err)
@@ -98,8 +98,8 @@ func (store *DomainIPSetRulesQueryStore) queryDomainRulesByTag(tag string, consu
 		}
 	}
 
-	// A failed read of rows also ends the loop early, so check for it before
-	// concluding that there's no row.
+	// If a read of rows fails, the loop also ends early. Check for this error
+	// first. If there is no error, there is no row.
 	err = rows.Err()
 	if err != nil {
 		return errors.WithStack(err)
@@ -140,8 +140,8 @@ func (store *DomainIPSetRulesQueryStore) queryIPSetRulesByTag(tag string, consum
 		}
 	}
 
-	// A failed read of rows also ends the loop early, so check for it before
-	// concluding that there's no row.
+	// If a read of rows fails, the loop also ends early. Check for this error
+	// first. If there is no error, there is no row.
 	err = rows.Err()
 	if err != nil {
 		return errors.WithStack(err)
@@ -169,8 +169,8 @@ func consumeCIDRsBytes(cidrsBytes []byte, ipv4 bool, tag string, consume func(ip
 
 	// Each CIDR is an IP address followed by a byte for the prefix bits.
 	for cidr := range slices.Chunk(cidrsBytes, cidrSize) {
-		// The length check above makes every address 4 or 16 bytes long, so
-		// AddrFromSlice can't fail.
+		// The length check above makes each address 4 or 16 bytes long, so
+		// AddrFromSlice cannot fail.
 		ip, _ := netip.AddrFromSlice(cidr[:cidrSize-1])
 		err := consume(ip, int(cidr[cidrSize-1]))
 		if err != nil {

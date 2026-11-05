@@ -10,8 +10,8 @@ import (
 
 const (
 	defaultKeyLen = 16
-	// DefaultUsername is non-empty because some servers reject empty usernames
-	// in Basic authentication
+	// DefaultUsername is not empty, because some servers reject empty usernames
+	// in Basic authentication.
 	DefaultUsername = "hg"
 )
 

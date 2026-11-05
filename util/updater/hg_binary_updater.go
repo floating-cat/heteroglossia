@@ -19,8 +19,8 @@ const (
 	hgBinaryURLSHA256SumURLTemplate = "https://github.com/floating-cat/heteroglossia/releases/download/%v/sha256sums.txt"
 )
 
-// hgBinaryName is the binary name inside the release archive, which must match
-// the binary name in the .goreleaser.yaml file.
+// hgBinaryName is the binary name in the release archive. It must match the
+// binary name in the .goreleaser.yaml file.
 var hgBinaryName = func() string {
 	if runtime.GOOS == "windows" {
 		return "hg.exe"
@@ -45,7 +45,7 @@ func UpdateHgBinary(client *http.Client) (string, error) {
 
 	if semver.Compare(latestVersion, currentVersion) > 0 {
 		log.Info("start to update to the latest release version of heteroglossia", "version", latestVersion)
-		// return an absolute path
+		// os.Executable returns an absolute path.
 		executablePath, err := os.Executable()
 		if err != nil {
 			return "", errors.WithStack(err)

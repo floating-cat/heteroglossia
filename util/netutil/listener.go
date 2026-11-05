@@ -21,8 +21,8 @@ func listenTCPAndAccept(ctx context.Context, addr string, listenHandler func(ln 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	// https://github.com/golang/go/issues/28120
-	// ctx in Listen func doesn't cancel listener, so we use cancel() with
-	// ln.Close() to close
+	// The ctx of the Listen function does not close the listener, so use
+	// cancel() and ln.Close() to close it.
 	ln, err := listenConfig.Listen(ctx, "tcp", addr)
 	if err != nil {
 		return errors.WithStack(err)
@@ -61,9 +61,10 @@ func ListenUnencryptedHTTPAndServe(ctx context.Context, addr string, httpHandler
 	})
 }
 
-// ServeUnencryptedHTTP serves the connections accepted from ln with
-// httpHandler, over HTTP/1 or unencrypted HTTP/2, until ln is closed or ctx is
-// done, and closes the server and its connections before returning.
+// ServeUnencryptedHTTP serves the connections that it accepts from ln with
+// httpHandler, over HTTP/1 or unencrypted HTTP/2. It continues until ln is
+// closed or ctx is done. Before it returns, it closes the server and its
+// connections.
 func ServeUnencryptedHTTP(ctx context.Context, ln net.Listener, httpHandler http.Handler) error {
 	server := newUnencryptedHTTPServer(ctx, httpHandler)
 	defer func() {
@@ -112,8 +113,8 @@ func ListenQUICEarlyAndServe(ctx context.Context, addr string, tlsConf *tls.Conf
 	if err != nil {
 		return errors.WithStack(err)
 	}
-	// Register the closer rather than ln, so StopAllServerListeners returns
-	// only after the UDP port is released.
+	// Register the closer instead of ln, so that StopAllServerListeners returns
+	// only after the closer releases the UDP port.
 	serverListener.Store(closer, struct{}{})
 	defer serverListener.Delete(closer)
 
@@ -130,9 +131,9 @@ func ListenQUICEarlyAndServe(ctx context.Context, addr string, tlsConf *tls.Conf
 	}
 }
 
-// quicServerCloser shuts down a QUIC server. Closing tr closes its listener and
-// abruptly terminates every connection it accepted, without sending
-// CONNECTION_CLOSE to the peers. Closing conn releases the UDP port.
+// quicServerCloser stops a QUIC server. When tr closes, it closes its listener
+// and immediately ends each connection that it accepted. tr does not send
+// CONNECTION_CLOSE to the peers. When conn closes, it releases the UDP port.
 type quicServerCloser struct {
 	conn net.PacketConn
 	tr   *quic.Transport
@@ -150,8 +151,9 @@ func StopAllServerListeners() {
 	})
 }
 
-// acceptNetConn hands each connection accepted from ln to connHandler in a new
-// goroutine. C is the connection type ln returns, such as *net.TCPConn.
+// acceptNetConn accepts connections from ln, and gives each connection to
+// connHandler in a new goroutine. C is the connection type that ln returns,
+// such as *net.TCPConn.
 func acceptNetConn[C net.Conn](ln net.Listener, connHandler func(conn C)) error {
 	for {
 		conn, err := ln.Accept()
@@ -163,29 +165,29 @@ func acceptNetConn[C net.Conn](ln net.Listener, connHandler func(conn C)) error 
 	}
 }
 
-// ConnListener is a net.Listener that accepts the connections handed to Push
-// instead of ones from the network, so a server's accept loop can pass
-// connections to another server that only serves listeners, such as
+// ConnListener is a net.Listener that accepts the connections from Push instead
+// of connections from the network. With it, the accept loop of a server can
+// pass connections to another server that serves only listeners, such as
 // http.Server.
 type ConnListener struct {
 	conn chan net.Conn
-	// ctx is done once l is closed, either by Close or by the parent context
-	// passed to NewConnListener being done.
+	// ctx is done after l is closed. Close closes l, and l also closes when the
+	// parent context passed to NewConnListener is done.
 	ctx    context.Context
 	cancel context.CancelFunc
 }
 
 var _ net.Listener = (*ConnListener)(nil)
 
-// NewConnListener returns a listener that is closed when ctx is done. Close
-// must still be called to release it if ctx may never be done.
+// NewConnListener returns a listener that closes when ctx is done. If ctx may
+// never be done, call Close to release the listener.
 func NewConnListener(ctx context.Context) *ConnListener {
 	ctx, cancel := context.WithCancel(ctx)
 	return &ConnListener{conn: make(chan net.Conn), ctx: ctx, cancel: cancel}
 }
 
-// Push blocks until conn is accepted from l, or closes conn if l is closed
-// first. It reports whether conn was accepted.
+// Push blocks until l accepts conn. If l closes first, Push closes conn. It
+// reports whether l accepted conn.
 func (l *ConnListener) Push(conn net.Conn) bool {
 	select {
 	case l.conn <- conn:
@@ -210,7 +212,7 @@ func (l *ConnListener) Close() error {
 	return nil
 }
 
-// Addr returns a placeholder because l isn't bound to an address; each
+// Addr returns a placeholder, because l is not bound to an address. Each
 // connection reports its own addresses.
 func (l *ConnListener) Addr() net.Addr {
 	return connListenerAddr{}

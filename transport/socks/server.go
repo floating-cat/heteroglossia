@@ -92,8 +92,8 @@ func (s *Server) Serve(ctx context.Context, conn net.Conn) error {
 }
 
 func (s *Server) handleClientHelloRequest(ctx context.Context, conn net.Conn) error {
-	// The version byte of the SOCKS5 protocol is already checked in Serve, so
-	// we start to check the 'methods' directly.
+	// Serve already checked the SOCKS5 version byte, so this function starts
+	// with the 'methods' field.
 	methods, err := ioutil.ReadByUint8(conn)
 	if err != nil {
 		return err
@@ -203,10 +203,10 @@ var (
 
 // newConnectionReplyBytes returns the response with the reply code.
 //
-// According to the rfc1928, we need to return the source address/port that
-// SOCKS5 server used to connect to the target host, however, we just return
-// dummy values here as these values are not useful to a client, and some
-// SOCKS5 servers return the dummy values.
+// RFC 1928 says that the reply contains the source address and port that the
+// SOCKS5 server used to connect to the target host. This function returns dummy
+// values instead, because these values are not useful to a client. Some other
+// SOCKS5 servers also return dummy values.
 // https://stackoverflow.com/q/43013695
 // https://stackoverflow.com/q/39990056
 // https://stackoverflow.com/q/72753182
@@ -229,8 +229,8 @@ func (s *Server) handleClientConnectionRequest(ctx context.Context, conn net.Con
 
 	accessAddr, err := ReadSOCKSLikeAddr(conn)
 	if err != nil {
-		// Reply only when the address was read in full. A read error means
-		// the client stopped sending or the connection broke.
+		// Reply only if the server read the full address. A read error means
+		// that the client sent no more data, or that the connection broke.
 		var addrErr *invalidAddrError
 		if errors.As(err, &addrErr) {
 			_, writeErr := conn.Write(newConnectionReplyBytes(addrErr.replyCode))
@@ -239,7 +239,7 @@ func (s *Server) handleClientConnectionRequest(ctx context.Context, conn net.Con
 		return err
 	}
 
-	// Dial before replying, so the reply can tell the client whether the
+	// Dial first, and then reply, so that the reply can tell the client if the
 	// target is reachable.
 	targetConn, err := s.targetClient.DialTCP(ctx, accessAddr)
 	if err != nil {

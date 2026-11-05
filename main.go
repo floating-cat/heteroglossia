@@ -31,8 +31,8 @@ func main() {
 	args := cli.Parse()
 	var ruleDBFilePath = args.RulesDBFile
 	if args.ShowInfo {
-		// The connection info doesn't need the rules data, so don't require the
-		// rules DB file to exist.
+		// The connection info does not need the rules data, so the rules DB
+		// file does not have to exist.
 		ruleDBFilePath = ""
 	} else if ruleDBFilePath == "" {
 		ruleDBFilePath = filepath.Join(filepath.Dir(args.ConfigFile), DefaultDomainIPSetRulesDBFileName)
@@ -73,7 +73,8 @@ func main() {
 			}()
 		}
 		fallbackHTTPServer := fallback_http.NewServer(ctx, hg)
-		// TLS and QUIC ports are always non-empty, so there's no need to check them.
+		// The TLS and QUIC ports are never empty, so it is not necessary to
+		// check them.
 		go func() {
 			server := tr_np_carrier.NewServer(hg, routerClient, fallbackHTTPServer)
 			err := server.ListenAndServe(ctx)
@@ -125,7 +126,7 @@ func selfRestart() {
 		return
 	}
 	// Windows does not support 'syscall.Exec', so start the new hg binary as a
-	// new process and exit without waiting for it.
+	// new process. Then exit, and do not wait for that process.
 	if runtime.GOOS == "windows" {
 		cmd := exec.Command(executablePath, os.Args[1:]...)
 		cmd.Stdin = os.Stdin

@@ -54,18 +54,18 @@ func PrintNoStack(err error) {
 	printNoStack(os.Stderr, err)
 }
 
-// printNoStack writes err and its wrapped errors to w, one message per line.
-// It skips a wrapped error's message if the previous message already ends
-// with it. This can happen when an error only adds a stack trace or uses %w
-// instead of %.0w.
+// printNoStack writes err and its wrapped errors to w, with one message on each
+// line. It skips the message of a wrapped error if the previous message already
+// ends with it. This can occur if an error only adds a stack trace, or if it
+// uses %w instead of %.0w.
 func printNoStack(w io.Writer, err error) {
 	buf := &strings.Builder{}
 	lastMsg := ""
 	for ; err != nil; err = errors.Unwrap(err) {
 		msg := err.Error()
-		// "<a message>: %.0w" leaves a space after the colon, but the wrapped
-		// error's message is printed on the next line.
-		// Remove this unnecessary space after the colon.
+		// "<a message>: %.0w" leaves a space after the colon. But printNoStack
+		// prints the message of the wrapped error on the next line, so remove
+		// this unnecessary space.
 		line := strings.TrimRight(msg, " ")
 		if line == "" || strings.HasSuffix(lastMsg, msg) {
 			continue

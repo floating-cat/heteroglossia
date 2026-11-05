@@ -13,24 +13,25 @@ const (
 	// To make its length similar to realistic HEADERS frames, a padding header
 	// is filled with a sequence of symbols that are not Huffman coded and are
 	// pseudo-random enough to avoid being indexed. The length of the padding
-	// sequence is randomly distributed in [16, 32] (request) or [30, 62] (response).
+	// sequence is randomly distributed in [16, 32] (request) or [30, 62]
+	// (response).
 	// https://github.com/klzgrad/naiveproxy/#h2-headers-frame-padding
 	minReqPaddingHeaderLen  = 16
 	maxReqPaddingHeaderLen  = 32
 	minRespPaddingHeaderLen = 30
 	maxRespPaddingHeaderLen = 62
 
-	// According to the NaiveProxy source code, the first 16 padding characters
-	// are randomly selected from paddingHeaderRandChars, and the rest are
-	// filled with paddingHeaderFillChar.
+	// In the NaiveProxy source code, the first 16 padding characters are random
+	// characters from paddingHeaderRandChars. All other padding characters are
+	// paddingHeaderFillChar.
 	// https://github.com/klzgrad/naiveproxy/blob/0539676ac91d9607caa00869b709e66643b91ac5/src/net/tools/naive/padding_utils.cc#L36
 	// https://github.com/klzgrad/naiveproxy/blob/0539676ac91d9607caa00869b709e66643b91ac5/src/net/third_party/quiche/src/quiche/http2/hpack/hpack_constants.cc#L25
 	paddingHeaderRandLen  = 16
 	paddingHeaderFillChar = 'X'
 )
 
-// paddingHeaderRandChars is the ASCII set the random prefix of the "Padding"
-// header is drawn from.
+// paddingHeaderRandChars is the set of ASCII characters for the random prefix
+// of the "Padding" header.
 var paddingHeaderRandChars = []byte(`!"#$&'()*+,;<>?@`)
 
 // generatePaddingHeader builds a random "Padding" header value that

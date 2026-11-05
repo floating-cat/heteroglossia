@@ -20,12 +20,12 @@ type clientConn struct {
 	passwordHash [56]byte
 
 	writeOnce sync.Once
-	// firstWriteErr is the error from writing the first request, kept so later
-	// writes still report it when firstWriteTimer's write fails.
+	// firstWriteErr is the error from the write of the first request. If the
+	// write from firstWriteTimer fails, later writes still report this error.
 	firstWriteErr error
-	// write the first request after firstWriteTimer expires because clients in
-	// some server-speaks-first protocols read first and send nothing right
-	// away.
+	// Write the first request after firstWriteTimer expires, because in some
+	// server-speaks-first protocols, clients read first and do not send data
+	// immediately.
 	firstWriteTimer *time.Timer
 }
 
@@ -86,7 +86,7 @@ func (c *clientConn) writeClientFirstPayload(payload []byte) (int, error) {
 }
 
 func (c *clientConn) CloseWrite() error {
-	// The server needs the write once even when there's no payload at all.
+	// The server needs this write once, even if there is no payload.
 	_, _, err := c.writeOptionalPayloadOnce(nil)
 	if err != nil {
 		return err

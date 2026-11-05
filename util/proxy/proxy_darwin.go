@@ -9,7 +9,7 @@ import (
 	"github.com/floating-cat/heteroglossia/util/strutil"
 )
 
-// SetSystemProxy doesn't work when macOS's 'System Settings -> VPN' is enabled.
+// SetSystemProxy does not work if 'System Settings -> VPN' is enabled on macOS.
 func SetSystemProxy(host string, port uint16, userPassword *transport.UserPassword) (unsetProxy func()) {
 	serviceName, err := currentNetworkServiceName()
 	if err != nil {
@@ -20,8 +20,9 @@ func SetSystemProxy(host string, port uint16, userPassword *transport.UserPasswo
 	portStr := strutil.Uint16ToA(port)
 	authArgs := []string{"off"}
 	if !userPassword.IsEmpty() {
-		// try to unset the auth info for the system proxy
-		// may unset the auth info configured by user or other apps
+		// Attempt to unset the authentication info for the system proxy. This
+		// may also unset the authentication info that the user or other apps
+		// configured.
 		unsetAuthInfo(host)
 		authArgs = []string{"on", userPassword.Username, userPassword.Password}
 	}
@@ -40,7 +41,7 @@ func SetSystemProxy(host string, port uint16, userPassword *transport.UserPasswo
 
 func unsetSystemProxy(serviceName, proxyHost string, hasAuthInfo bool) {
 	log.Info("unsetting the system proxy")
-	// Run every command so one failure doesn't leave a proxy on.
+	// Run each command, so that one failure does not leave a proxy enabled.
 	err := runEach(
 		[]string{"networksetup", "-setwebproxy", serviceName, "", "", "off"},
 		[]string{"networksetup", "-setwebproxystate", serviceName, "off"},
@@ -58,7 +59,8 @@ func unsetSystemProxy(serviceName, proxyHost string, hasAuthInfo bool) {
 }
 
 func unsetAuthInfo(proxyHost string) {
-	// delete the auth info three times for HTTP/HTTPS/SOCKS proxy
+	// Delete the authentication info three times, one time each for the HTTP,
+	// HTTPS, and SOCKS proxies.
 	// https://apple.stackexchange.com/a/351729
 	unsetCmd := []string{"security", "delete-internet-password", "-s", proxyHost}
 	_ = runAll(unsetCmd, unsetCmd, unsetCmd)
