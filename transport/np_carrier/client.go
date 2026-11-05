@@ -174,14 +174,9 @@ func (c *client) getConn(ctx context.Context) (*clientConn, error) {
 	}
 	c.clientConn = nil
 
-	tlsConn, err := netutil.DialTLS(ctx, c.serverHostWithPort, c.tlsConfig)
+	tlsConn, err := netutil.DialTLSWithHandshake(ctx, c.serverHostWithPort, c.tlsConfig)
 	if err != nil {
 		return nil, errors.Newf("fail to connect to the server %v: %w", c.serverHostWithPort, err)
-	}
-	err = netutil.HandshakeTLS(ctx, tlsConn)
-	if err != nil {
-		_ = tlsConn.Close()
-		return nil, errors.Newf("fail to complete the TLS handshake with the server %v: %w", c.serverHostWithPort, err)
 	}
 	// If the TLS handshake does not negotiate "h2", the transport uses
 	// HTTP/1.1. NaiveProxy does not use HTTP/1.1.

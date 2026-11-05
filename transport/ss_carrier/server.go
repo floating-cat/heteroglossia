@@ -48,11 +48,13 @@ func (s *server) ListenAndServe(ctx context.Context) error {
 func (s *server) serve(ctx context.Context, conn *net.TCPConn) error {
 	//goland:noinspection GoResourceLeak
 	serverConn := newServerConn(conn, s.preSharedKey, s.aeadOverhead, s.saltPool)
+	netutil.SetPreambleDeadline(conn)
 	// Read the first payload of the client to find the access address for
 	// 'targetClient'.
 	err := serverConn.readClientFirstPayload()
 	if err != nil {
 		return err
 	}
+	netutil.ClearDeadline(conn)
 	return transport.ForwardTCP(ctx, serverConn.accessAddr, serverConn, s.targetClient)
 }

@@ -9,7 +9,10 @@ import (
 	"github.com/quic-go/quic-go"
 )
 
-var dialer = net.Dialer{Timeout: dialerTimeout, KeepAliveConfig: keepAliveConfig}
+var (
+	dialer    = net.Dialer{Timeout: dialerTimeout, KeepAliveConfig: keepAliveConfig}
+	tlsDialer = net.Dialer{Timeout: dialerWithHandshakeTimeout, KeepAliveConfig: keepAliveConfig}
+)
 
 func dial(ctx context.Context, network, addr string) (net.Conn, error) {
 	return errors.WithStack2(dialer.DialContext(ctx, network, addr))
@@ -23,19 +26,14 @@ func DialTCP(ctx context.Context, addr string) (*net.TCPConn, error) {
 	return conn.(*net.TCPConn), nil
 }
 
-func DialTLS(ctx context.Context, addr string, tlsConfig *tls.Config) (*tls.Conn, error) {
-	//goland:noinspection GoResourceLeak
-	conn, err := dial(ctx, "tcp", addr)
+// DialTLSWithHandshake dials addr and completes the TLS handshake.
+func DialTLSWithHandshake(ctx context.Context, addr string, tlsConfig *tls.Config) (*tls.Conn, error) {
+	dialer := tls.Dialer{NetDialer: &tlsDialer, Config: tlsConfig}
+	conn, err := dialer.DialContext(ctx, "tcp", addr)
 	if err != nil {
-		return nil, err
+		return nil, errors.WithStack(err)
 	}
-	return tls.Client(conn, tlsConfig), nil
-}
-
-func HandshakeTLS(ctx context.Context, tlsConn *tls.Conn) error {
-	ctx, cancel := context.WithTimeout(ctx, dialerTimeout)
-	defer cancel()
-	return errors.WithStack(tlsConn.HandshakeContext(ctx))
+	return conn.(*tls.Conn), nil
 }
 
 // DialQUICEarly dials a QUIC connection with 0-RTT support.

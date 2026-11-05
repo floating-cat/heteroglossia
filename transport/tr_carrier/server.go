@@ -64,9 +64,10 @@ func (s *Server) serve(ctx context.Context, conn net.Conn) error {
 	bufReader := ioutil.GetBufioReader(conn)
 	defer ioutil.PutBufioReader(bufReader)
 
+	netutil.SetPreambleDeadline(conn)
 	authenticated, err := s.HasPasswordHash(bufReader)
 	if err != nil {
-		tlsutil.RespondToPlainHTTP(err)
+		tlsutil.RespondIfPlainHTTP(err)
 		_ = conn.Close()
 		return err
 	}
@@ -76,6 +77,7 @@ func (s *Server) serve(ctx context.Context, conn net.Conn) error {
 		return err
 	}
 
+	netutil.ClearDeadline(conn)
 	// The fallback site continues to read conn after bufReader returns to the
 	// pool, so give the site a copy of the buffered bytes.
 	unreadBs := bytes.Clone(ioutil.BufferedBytes(bufReader))
@@ -120,7 +122,10 @@ func (s *Server) HasPasswordHash(r *bufio.Reader) (bool, error) {
 }
 
 // ServeAuthenticated serves the Trojan request on conn after HasPasswordHash
-// has found the password token at the start of r, which reads from conn.
+// finds the password token at the start of r. The reader r reads from conn.
+// Before the call, the caller must use netutil.SetPreambleDeadline on conn, so
+// that the read of the request header has a time limit. After
+// ServeAuthenticated reads the header, it clears this deadline.
 func (s *Server) ServeAuthenticated(ctx context.Context, r *bufio.Reader, conn net.Conn) error {
 	_, err := r.Discard(len(s.passwordHash) + len(crlf))
 	if err != nil {
@@ -143,6 +148,7 @@ func (s *Server) ServeAuthenticated(ctx context.Context, r *bufio.Reader, conn n
 		return errors.WithStack(err)
 	}
 
+	netutil.ClearDeadline(conn)
 	unreadBs := ioutil.BufferedBytes(r)
 	return transport.ForwardTCP(ctx, accessAddr, ioutil.NewBytesReadPreloadConn(unreadBs, conn), s.targetClient)
 }

@@ -19,13 +19,22 @@ var (
 	keepAliveInterval    = 30 * time.Second
 	keepAliveConfig      = net.KeepAliveConfig{Enable: true, Idle: keepAliveIdleTimeout, Interval: keepAliveInterval}
 
-	dialerTimeout     = 15 * time.Second
-	httpClientTimeout = 5 * time.Minute
+	dialerTimeout              = 15 * time.Second
+	dialerWithHandshakeTimeout = 30 * time.Second
+	httpClientTimeout          = 5 * time.Minute
 
 	httpReadHeaderTimeout         = 15 * time.Second
 	httpClientTLSHandshakeTimeout = 15 * time.Second
 	httpClientIdleConnTimeout     = 2 * time.Minute
 	httpServerIdleTimeout         = 5 * time.Minute
+
+	// connPreambleTimeout is the time limit for the preamble of a new
+	// connection to a carrier server. The preamble is the first part of the
+	// request. If the carrier uses TLS, the preamble also includes the TLS
+	// handshake. The server reads the first part of the request to check the
+	// authentication info or to find where to send the connection. Without this
+	// limit, a client that sends nothing keeps the connection open forever.
+	connPreambleTimeout = 30 * time.Second
 
 	quicMaxIdleTimeout = 60 * time.Second
 
@@ -98,4 +107,18 @@ func newQUICConfig() *quic.Config {
 		MaxConnectionReceiveWindow:     30 << 20, // 30 MB
 		Allow0RTT:                      true,
 	}
+}
+
+// SetPreambleDeadline sets the read and write deadlines of conn to
+// connPreambleTimeout from now. A server must call it before the first read
+// from a new connection. Thus, if conn uses TLS, the limit also applies to the
+// TLS handshake. After the server reads the preamble, it must call
+// ClearDeadline.
+func SetPreambleDeadline(conn net.Conn) {
+	_ = conn.SetDeadline(time.Now().Add(connPreambleTimeout))
+}
+
+// ClearDeadline removes the read and write deadlines of conn.
+func ClearDeadline(conn net.Conn) {
+	_ = conn.SetDeadline(time.Time{})
 }

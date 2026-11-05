@@ -7,10 +7,10 @@ import (
 	"github.com/floating-cat/heteroglossia/util/errors"
 )
 
-// RespondToPlainHTTP replies the way net/http's HTTPS server does when err,
-// from a TLS handshake, shows that the client sent a plain HTTP request
-// instead. This is standard behavior for some HTTPS servers.
-func RespondToPlainHTTP(err error) {
+// RespondIfPlainHTTP checks err from a TLS handshake. If err shows that the
+// client sent a plain HTTP request, it replies the same way as the HTTPS server
+// of net/http. This is standard behavior for some HTTPS servers.
+func RespondIfPlainHTTP(err error) {
 	var recordErr tls.RecordHeaderError
 	if errors.As(err, &recordErr) && recordErr.Conn != nil && tlsRecordHeaderLooksLikeHTTP(recordErr.RecordHeader) {
 		_, _ = io.WriteString(recordErr.Conn,

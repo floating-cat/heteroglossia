@@ -74,9 +74,10 @@ func (s *server) serve(ctx context.Context, conn *tls.Conn, naiveproxyLn *netuti
 	bufReader := ioutil.GetBufioReader(conn)
 	defer ioutil.PutBufioReader(bufReader)
 
+	netutil.SetPreambleDeadline(conn)
 	isTrojan, err := s.trojan.HasPasswordHash(bufReader)
 	if err != nil {
-		tlsutil.RespondToPlainHTTP(err)
+		tlsutil.RespondIfPlainHTTP(err)
 		_ = conn.Close()
 		return err
 	}
@@ -87,6 +88,7 @@ func (s *server) serve(ctx context.Context, conn *tls.Conn, naiveproxyLn *netuti
 		return err
 	}
 
+	netutil.ClearDeadline(conn)
 	// The NaiveProxy server continues to read conn after bufReader returns to
 	// the pool, so give the server a copy of the buffered bytes.
 	unreadBs := bytes.Clone(ioutil.BufferedBytes(bufReader))
