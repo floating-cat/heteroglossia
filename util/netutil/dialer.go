@@ -41,3 +41,35 @@ func DialTLSWithHandshake(ctx context.Context, addr string, tlsConfig *tls.Confi
 func DialQUICEarly(ctx context.Context, addr string, tlsConf *tls.Config) (*quic.Conn, error) {
 	return errors.WithStack2(quic.DialAddrEarly(ctx, addr, tlsConf, newQUICConfig()))
 }
+
+// PendingDial is a dial that is in progress. All callers that need a new
+// connection wait for the same dial. If the server is unreachable, all of these
+// callers fail together after the timeout of one dial. They do not fail one
+// after another.
+type PendingDial[C any] struct {
+	done chan struct{}
+	conn C
+	err  error
+}
+
+func NewPendingDial[C any]() *PendingDial[C] {
+	return &PendingDial[C]{done: make(chan struct{})}
+}
+
+// Finish gives the result of the dial to the callers that wait for it.
+func (d *PendingDial[C]) Finish(conn C, err error) {
+	d.conn, d.err = conn, err
+	close(d.done)
+}
+
+// Wait waits until the dial finishes, and then returns the result of the dial.
+// If ctx is done first, Wait returns the cause of ctx.
+func (d *PendingDial[C]) Wait(ctx context.Context) (C, error) {
+	select {
+	case <-d.done:
+		return d.conn, d.err
+	case <-ctx.Done():
+		var zero C
+		return zero, errors.WithStack(context.Cause(ctx))
+	}
+}

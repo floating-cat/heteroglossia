@@ -29,6 +29,9 @@ type client struct {
 	// it, and then uses it again.
 	quicConn      *quic.Conn
 	quicConnMutex sync.Mutex
+	// pendingDial is the dial for a new quicConn. It is nil when no dial is in
+	// progress.
+	pendingDial *netutil.PendingDial[*quic.Conn]
 }
 
 var _ transport.Client = (*client)(nil)
@@ -65,17 +68,59 @@ func (c *client) DialTCP(ctx context.Context, addr *transport.SocketAddr) (net.C
 	return streamConn, nil
 }
 
-// getQUICConn returns a live authenticated QUIC connection. It dials a new
-// connection if no connection exists yet, or if the previous connection is
-// closed.
+// getQUICConn returns an authenticated QUIC connection. If no connection exists
+// yet, or if the cached connection is closed, getQUICConn waits for a new
+// connection. Only one dial runs at a time, and all callers that need a new
+// connection wait for the same dial. The new connection can close before the
+// caller uses it.
 func (c *client) getQUICConn(ctx context.Context) (*quic.Conn, error) {
-	c.quicConnMutex.Lock()
-	defer c.quicConnMutex.Unlock()
-	if c.quicConn != nil && c.quicConn.Context().Err() == nil {
-		return c.quicConn, nil
+	// Do not start a dial for a caller that cannot use the result.
+	if ctx.Err() != nil {
+		return nil, errors.WithStack(context.Cause(ctx))
 	}
-	c.quicConn = nil
+	c.quicConnMutex.Lock()
+	if c.quicConn != nil && c.quicConn.Context().Err() == nil {
+		conn := c.quicConn
+		c.quicConnMutex.Unlock()
+		return conn, nil
+	}
+	pendingDial := c.pendingDial
+	if pendingDial == nil {
+		pendingDial = netutil.NewPendingDial[*quic.Conn]()
+		c.pendingDial = pendingDial
+		// Other callers also wait for this dial, so the dial must not stop
+		// when the ctx of one caller is done.
+		go c.dial(context.WithoutCancel(ctx), pendingDial)
+	}
+	c.quicConnMutex.Unlock()
 
+	// Do not check again whether the new connection is closed. If it is
+	// closed, the caller gets the error when it opens a stream. A check here
+	// would dial again and again if the server closes each new connection
+	// immediately after the handshake. For example, the server closes the
+	// connection when the auth hash is incorrect. With 0-RTT, the server reads
+	// the auth command before the handshake completes. Thus, the close can
+	// arrive immediately after the handshake, and the dial can return before
+	// the client receives the close. The client keeps its session ticket, so
+	// the next dial also uses 0-RTT and fails in the same way. The ctx of most
+	// callers has no deadline, so nothing would stop the loop.
+	return pendingDial.Wait(ctx)
+}
+
+// dial dials a new QUIC connection for getQUICConn. Then it gives the result to
+// pendingDial.
+func (c *client) dial(ctx context.Context, pendingDial *netutil.PendingDial[*quic.Conn]) {
+	conn, err := c.newQUICConn(ctx)
+	c.quicConnMutex.Lock()
+	if err == nil {
+		c.quicConn = conn
+	}
+	c.pendingDial = nil
+	c.quicConnMutex.Unlock()
+	pendingDial.Finish(conn, err)
+}
+
+func (c *client) newQUICConn(ctx context.Context) (*quic.Conn, error) {
 	conn, err := netutil.DialQUICEarly(ctx, c.serverHostWithPort, c.tlsConfig)
 	if err != nil {
 		return nil, errors.Newf("fail to connect to the server %v: %w", c.serverHostWithPort, err)
@@ -85,7 +130,6 @@ func (c *client) getQUICConn(ctx context.Context) (*quic.Conn, error) {
 		_ = conn.CloseWithError(connCloseErrCode, connCloseErrDesc)
 		return nil, err
 	}
-	c.quicConn = conn
 	return conn, nil
 }
 
@@ -107,9 +151,10 @@ func (c *client) authenticate(ctx context.Context, conn *quic.Conn) error {
 		return err
 	}
 
+	// Do not wait for ctx here. dial gives a ctx that has no cancel. The
+	// handshake timeout of the QUIC config closes conn if the handshake does
+	// not complete. Thus, this wait always stops.
 	select {
-	case <-ctx.Done():
-		return errors.Newf("a QUIC connection is canceled: %w", context.Cause(ctx))
 	case <-conn.Context().Done():
 		return errors.Newf("fail to handshake with the server %v: %w", c.serverHostWithPort, context.Cause(conn.Context()))
 	case <-conn.HandshakeComplete():
