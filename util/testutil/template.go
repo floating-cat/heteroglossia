@@ -44,8 +44,6 @@ func TestServerSpeaksFirst(t *testing.T, newClient NewClientFunc, newServer NewS
 	hg := startTestServer(t, newServer)
 	client, err := newClient(toProxyNode(hg))
 	must.NoError(t, err)
-	// sleep briefly for the server to start up
-	time.Sleep(20 * time.Millisecond)
 
 	// Dial twice, because some clients set up later connections differently,
 	// e.g., np_carrier's uses "Fast Open" once it knows the server supports
@@ -72,8 +70,6 @@ func TestClientWritesAfterFirstWriteDelay(t *testing.T, newClient NewClientFunc,
 	must.NoError(t, err)
 
 	targetAddr := startTCPEchoServer(t)
-	// sleep briefly for the server to start up
-	time.Sleep(20 * time.Millisecond)
 	conn, err := client.DialTCP(t.Context(), targetAddr)
 	must.NoError(t, err)
 	defer func() {

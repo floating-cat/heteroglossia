@@ -37,6 +37,9 @@ func startTestServer(t *testing.T, newServer NewServerFunc) *conf.Hg {
 		server := newServer(hg, targetClient, fallbackHTTPServer)
 		serverErr <- server.ListenAndServe(ctx)
 	}()
+	// sleep briefly for the server to start up
+	time.Sleep(10 * time.Millisecond)
+
 	// Wait for the server and its fallback site to shut down, so they don't
 	// outlive the test and their errors are still checked.
 	t.Cleanup(func() {
@@ -131,8 +134,6 @@ func requestThroughProxy(proxyURL *url.URL, httpServer *httptest.Server) (*http.
 
 func testRequest(t *testing.T, client *http.Client, addr string) *http.Response {
 	t.Helper()
-	// sleep briefly for the server to start up
-	time.Sleep(20 * time.Millisecond)
 	resp, err := client.Get(addr)
 	must.NoError(t, err)
 	return resp
