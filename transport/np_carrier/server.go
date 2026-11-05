@@ -52,12 +52,16 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	return netutil.ListenTLSAndServe(ctx, netutil.JoinHostPort(s.listenHost, s.port), tlsConfig, s.newHTTPServer(ctx))
 }
 
-// ServeListener serves the connections accepted from ln until ln is closed.
-// They must be TLS connections that are either *tls.Conn or have finished
-// their handshakes and expose ConnectionState like *tls.Conn, so ALPN still
-// picks HTTP/2.
+// ServeListener serves the connections accepted from ln until ln is closed,
+// and closes them before returning. They must be TLS connections that are
+// either *tls.Conn or have finished their handshakes and expose
+// ConnectionState like *tls.Conn, so ALPN still picks HTTP/2.
 func (s *Server) ServeListener(ctx context.Context, ln net.Listener) error {
-	err := s.newHTTPServer(ctx).Serve(ln)
+	server := s.newHTTPServer(ctx)
+	defer func() {
+		_ = server.Close()
+	}()
+	err := server.Serve(ln)
 	if errors.IsClosedOrCanceled(err) {
 		return nil
 	}

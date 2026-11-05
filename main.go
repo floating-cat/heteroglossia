@@ -72,10 +72,7 @@ func main() {
 				}
 			}()
 		}
-		fallbackHTTPServer, err := fallback_http.StartServer(ctx, hg, routerClient)
-		if err != nil {
-			log.Fatal("fail to start the fallback HTTP server", err)
-		}
+		fallbackHTTPServer := fallback_http.NewServer(ctx, hg)
 		// TLS and QUIC ports are always non-empty, so there's no need to check them.
 		go func() {
 			server := tr_np_carrier.NewServer(hg, routerClient, fallbackHTTPServer)

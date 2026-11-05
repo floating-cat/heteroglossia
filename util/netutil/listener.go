@@ -64,18 +64,33 @@ func ListenTCPAndServeWithListenerCallback(ctx context.Context, addr string,
 }
 
 func ListenUnencryptedHTTPAndServe(ctx context.Context, addr string, httpHandler http.Handler) error {
-	return ListenUnencryptedHTTPAndServeWithListenerCallback(ctx, addr, httpHandler, nil)
-}
-
-func ListenUnencryptedHTTPAndServeWithListenerCallback(ctx context.Context, addr string,
-	httpHandler http.Handler, listenerCallback func(ln net.Listener)) error {
 	return listenTCPAndAccept(ctx, addr, func(ln net.Listener) error {
-		if listenerCallback != nil {
-			listenerCallback(ln)
-		}
 		server := newUnencryptedHTTPServer(ctx, httpHandler)
+		defer func() {
+			_ = server.Close()
+		}()
 		return server.Serve(ln)
 	}, nil)
+}
+
+// ServeUnencryptedHTTP serves the connections accepted from ln with
+// httpHandler, over HTTP/1 or unencrypted HTTP/2, until ln is closed or ctx is
+// done, and closes the server and its connections before returning.
+func ServeUnencryptedHTTP(ctx context.Context, ln net.Listener, httpHandler http.Handler) error {
+	server := newUnencryptedHTTPServer(ctx, httpHandler)
+	defer func() {
+		_ = server.Close()
+	}()
+	stop := context.AfterFunc(ctx, func() {
+		_ = ln.Close()
+	})
+	defer stop()
+
+	err := server.Serve(ln)
+	if errors.IsClosedOrCanceled(err) {
+		return nil
+	}
+	return err
 }
 
 func ListenTLSAndAccept(ctx context.Context, addr string, tlsConfig *tls.Config,
@@ -90,6 +105,9 @@ func ListenTLSAndAccept(ctx context.Context, addr string, tlsConfig *tls.Config,
 
 func ListenTLSAndServe(ctx context.Context, addr string, tlsConfig *tls.Config, server *http.Server) error {
 	return listenTCPAndAccept(ctx, addr, func(ln net.Listener) error {
+		defer func() {
+			_ = server.Close()
+		}()
 		return server.Serve(tls.NewListener(ln, tlsConfig))
 	}, nil)
 }
@@ -99,8 +117,9 @@ func ListenQUICEarlyAndServe(ctx context.Context, addr string, tlsConf *tls.Conf
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	// https://quic-go.net/docs/quic/server/
-	// Closing the listener associated with Transport doesn’t
-	// close QUIC connections accepted from this listener.
+	// Closing the listener associated with Transport doesn't close QUIC
+	// connections accepted from this listener, so call
+	// quicServerCloser.Close() to close them.
 	conn, err := listenConfig.ListenPacket(ctx, "udp", addr)
 	if err != nil {
 		return errors.WithStack(err)
@@ -201,12 +220,14 @@ func NewConnListener(ctx context.Context) *ConnListener {
 }
 
 // Push blocks until conn is accepted from l, or closes conn if l is closed
-// first.
-func (l *ConnListener) Push(conn net.Conn) {
+// first. It reports whether conn was accepted.
+func (l *ConnListener) Push(conn net.Conn) bool {
 	select {
 	case l.conn <- conn:
+		return true
 	case <-l.ctx.Done():
 		_ = conn.Close()
+		return false
 	}
 }
 

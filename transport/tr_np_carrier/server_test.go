@@ -12,33 +12,15 @@ import (
 )
 
 func TestTRNPClientServerConnection(t *testing.T) {
-	t.Run("Trojan", func(t *testing.T) {
-		testutil.TestClientServerConnection(t, newTRClient, newServer)
-	})
-
-	t.Run("NaiveProxy", func(t *testing.T) {
-		testutil.TestClientServerConnection(t, newNPClient, newServer)
-	})
+	runWithTRAndNPClient(t, testutil.TestClientServerConnection)
 }
 
 func TestTRNPServerSpeaksFirst(t *testing.T) {
-	t.Run("Trojan", func(t *testing.T) {
-		testutil.TestServerSpeaksFirst(t, newTRClient, newServer)
-	})
-
-	t.Run("NaiveProxy", func(t *testing.T) {
-		testutil.TestServerSpeaksFirst(t, newNPClient, newServer)
-	})
+	runWithTRAndNPClient(t, testutil.TestServerSpeaksFirst)
 }
 
 func TestTRNPClientWritesAfterFirstWriteDelay(t *testing.T) {
-	t.Run("Trojan", func(t *testing.T) {
-		testutil.TestClientWritesAfterFirstWriteDelay(t, newTRClient, newServer)
-	})
-
-	t.Run("NaiveProxy", func(t *testing.T) {
-		testutil.TestClientWritesAfterFirstWriteDelay(t, newNPClient, newServer)
-	})
+	runWithTRAndNPClient(t, testutil.TestClientWritesAfterFirstWriteDelay)
 }
 
 func TestTRNPServerServesFallbackWithWrongProtocol(t *testing.T) {
@@ -47,6 +29,13 @@ func TestTRNPServerServesFallbackWithWrongProtocol(t *testing.T) {
 
 func TestTRNPServerRejectsPlainHTTP(t *testing.T) {
 	testutil.TestServerRejectsPlainHTTP(t, newServer)
+}
+
+// runWithTRAndNPClient runs test as a Trojan subtest and a NaiveProxy subtest,
+// both against the same combined server.
+func runWithTRAndNPClient(t *testing.T, test func(*testing.T, testutil.NewClientFunc, testutil.NewServerFunc)) {
+	t.Run("Trojan", func(t *testing.T) { test(t, newTRClient, newServer) })
+	t.Run("NaiveProxy", func(t *testing.T) { test(t, newNPClient, newServer) })
 }
 
 func newTRClient(proxyNode *conf.ProxyNode) (transport.Client, error) {

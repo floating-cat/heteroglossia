@@ -49,6 +49,9 @@ func (s *server) ListenAndServe(ctx context.Context) error {
 
 func (s *server) serve(ctx context.Context, conn *quic.Conn) {
 	serverConn := newServerQUICConn(ctx, s, conn)
+	defer func() {
+		_ = serverConn.close()
+	}()
 	go serverConn.handleAuthTimeout()
 	serverConn.handleStreams(conn)
 }

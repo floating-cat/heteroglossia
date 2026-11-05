@@ -21,10 +21,10 @@ import (
 	"github.com/shoenig/test/must"
 )
 
-type newClientFunc func(proxyNode *conf.ProxyNode) (transport.Client, error)
-type newServerFunc func(hg *conf.Hg, targetClient transport.Client, fallbackHTTPServer *fallback_http.Server) transport.Server
+type NewClientFunc func(proxyNode *conf.ProxyNode) (transport.Client, error)
+type NewServerFunc func(hg *conf.Hg, targetClient transport.Client, fallbackHTTPServer *fallback_http.Server) transport.Server
 
-func TestClientServerConnection(t *testing.T, newClient newClientFunc, newServer newServerFunc) {
+func TestClientServerConnection(t *testing.T, newClient NewClientFunc, newServer NewServerFunc) {
 	t.Helper()
 	hg := startTestServer(t, newServer)
 	client, err := newClient(toProxyNode(hg))
@@ -39,7 +39,7 @@ func TestClientServerConnection(t *testing.T, newClient newClientFunc, newServer
 // TestServerSpeaksFirst checks that the client reads data from the target
 // before sending anything, as required by server-speaks-first protocols such
 // as MySQL and SMTP.
-func TestServerSpeaksFirst(t *testing.T, newClient newClientFunc, newServer newServerFunc) {
+func TestServerSpeaksFirst(t *testing.T, newClient NewClientFunc, newServer NewServerFunc) {
 	t.Helper()
 	hg := startTestServer(t, newServer)
 	client, err := newClient(toProxyNode(hg))
@@ -65,7 +65,7 @@ func TestServerSpeaksFirst(t *testing.T, newClient newClientFunc, newServer newS
 // TestClientWritesAfterFirstWriteDelay checks that data the client writes
 // after netutil.FirstWriteDelay, when the first request has already been sent
 // without any payload, still reaches the target intact.
-func TestClientWritesAfterFirstWriteDelay(t *testing.T, newClient newClientFunc, newServer newServerFunc) {
+func TestClientWritesAfterFirstWriteDelay(t *testing.T, newClient NewClientFunc, newServer NewServerFunc) {
 	t.Helper()
 	hg := startTestServer(t, newServer)
 	client, err := newClient(toProxyNode(hg))
@@ -124,7 +124,7 @@ func readAll(t *testing.T, conn net.Conn) []byte {
 // TestServerServesFallbackWithWrongProtocol A request with invalid protocols
 // should be served the fallback site as if the server were a normal HTTPS
 // server.
-func TestServerServesFallbackWithWrongProtocol(t *testing.T, newServer newServerFunc) {
+func TestServerServesFallbackWithWrongProtocol(t *testing.T, newServer NewServerFunc) {
 	t.Helper()
 	hg := startTestServer(t, newServer)
 	addr := "https://" + netutil.JoinHostPort(hg.Host, hg.TLSPort)
@@ -141,7 +141,7 @@ func TestServerServesFallbackWithWrongProtocol(t *testing.T, newServer newServer
 // TestServerRejectsPlainHTTP A plain HTTP request sent to the TLS port should
 // get the 400 response that net/http's HTTPS server sends, as if the server
 // were a normal HTTPS server.
-func TestServerRejectsPlainHTTP(t *testing.T, newServer newServerFunc) {
+func TestServerRejectsPlainHTTP(t *testing.T, newServer NewServerFunc) {
 	t.Helper()
 	hg := startTestServer(t, newServer)
 	addr := "http://" + netutil.JoinHostPort(hg.Host, hg.TLSPort)

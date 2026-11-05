@@ -21,7 +21,7 @@ import (
 
 const Timeout = 5 * time.Second
 
-func startTestServer(t *testing.T, newServer newServerFunc) *conf.Hg {
+func startTestServer(t *testing.T, newServer NewServerFunc) *conf.Hg {
 	t.Helper()
 	serverConf, err := conf.Parse("../../server_example.conf.json", "../../domain-ip-set-rules-sample.db")
 	must.NoError(t, err)
@@ -30,22 +30,19 @@ func startTestServer(t *testing.T, newServer newServerFunc) *conf.Hg {
 	useFreePorts(t, hg)
 
 	ctx, cancel := context.WithCancel(t.Context())
+	fallbackHTTPServer := fallback_http.NewServer(ctx, hg)
 	serverErr := make(chan error, 1)
 	go func() {
 		targetClient := direct.Client
-		fallbackHTTPServer, err := fallback_http.StartServer(ctx, hg, targetClient)
-		if err != nil {
-			serverErr <- err
-		} else {
-			server := newServer(hg, targetClient, fallbackHTTPServer)
-			serverErr <- server.ListenAndServe(ctx)
-		}
+		server := newServer(hg, targetClient, fallbackHTTPServer)
+		serverErr <- server.ListenAndServe(ctx)
 	}()
-	// Wait for the server to shut down, so it doesn't outlive the test and its
-	// error is still checked.
+	// Wait for the server and its fallback site to shut down, so they don't
+	// outlive the test and their errors are still checked.
 	t.Cleanup(func() {
 		cancel()
 		must.NoError(t, <-serverErr)
+		must.NoError(t, fallbackHTTPServer.Wait())
 	})
 	return hg
 }

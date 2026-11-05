@@ -21,8 +21,8 @@ type serverQUICConn struct {
 
 	ctx      context.Context
 	cancel   context.CancelFunc
-	authDone chan struct{}
 	authOnce sync.Once
+	authDone chan struct{}
 }
 
 func newServerQUICConn(ctx context.Context, server *server, quicConn *quic.Conn) *serverQUICConn {
@@ -33,6 +33,7 @@ func newServerQUICConn(ctx context.Context, server *server, quicConn *quic.Conn)
 func (c *serverQUICConn) handleAuthTimeout() {
 	select {
 	case <-c.ctx.Done():
+		_ = c.close()
 	case <-c.authDone:
 	case <-time.After(authTimeout):
 		_ = c.close()

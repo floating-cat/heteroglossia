@@ -2,6 +2,7 @@ package tr_carrier
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/subtle"
 	"crypto/tls"
@@ -52,13 +53,14 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	return netutil.ListenTLSAndAccept(ctx, s.listenHostWithPort, tlsConfig, func(conn *tls.Conn) {
 		connCtx := contextutil.WithSourceAndInboundValues(ctx, conn.RemoteAddr().String(), "Trojan carrier")
 		err := s.serve(connCtx, conn)
-		_ = conn.Close()
 		if err != nil && ctx.Err() == nil {
 			log.InfoWithError("fail to handle a connection", err)
 		}
 	})
 }
 
+// serve serves conn and closes it, unless it hands conn to the fallback site,
+// which closes conn when done.
 func (s *Server) serve(ctx context.Context, conn net.Conn) error {
 	buf := pool.Get(ioutil.BufSize)
 	defer pool.Put(buf)
@@ -67,18 +69,25 @@ func (s *Server) serve(ctx context.Context, conn net.Conn) error {
 	authenticated, err := s.HasPasswordHash(bufReader)
 	if err != nil {
 		tlsutil.RespondToPlainHTTP(err)
+		_ = conn.Close()
 		return err
 	}
-	if !authenticated {
-		unreadBs, err := bufReader.Peek(bufReader.Buffered())
-		if err != nil {
-			return errors.WithStack(err)
-		}
-		//goland:noinspection GoResourceLeak
-		return s.fallbackHTTPServer.Serve(ctx, ioutil.NewBytesReadPreloadConn(unreadBs, conn), "Trojan carrier")
+	if authenticated {
+		err = s.ServeAuthenticated(ctx, bufReader, conn)
+		_ = conn.Close()
+		return err
 	}
 
-	return s.ServeAuthenticated(ctx, bufReader, conn)
+	unreadBs, err := bufReader.Peek(bufReader.Buffered())
+	if err != nil {
+		_ = conn.Close()
+		return errors.WithStack(err)
+	}
+	// The fallback site keeps reading conn after buf goes back to the pool, so
+	// it gets a copy of the peeked bytes.
+	//goland:noinspection GoResourceLeak
+	s.fallbackHTTPServer.Serve(ioutil.NewBytesReadPreloadConn(bytes.Clone(unreadBs), conn), "Trojan carrier")
+	return nil
 }
 
 // HasPasswordHash reports whether r starts with the Trojan password hash
