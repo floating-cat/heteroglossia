@@ -35,14 +35,14 @@ func NewClient(proxyNode *conf.ProxyNode, tlsKeyLog bool) (transport.Client, err
 func (c *client) DialTCP(ctx context.Context, addr *transport.SocketAddr) (net.Conn, error) {
 	tlsConn, err := netutil.DialTLS(ctx, c.serverHostWithPort, c.tlsConfig)
 	if err != nil {
-		return nil, errors.Newf("fail to connect to the server %v: %.0w", c.serverHostWithPort, err)
+		return nil, errors.Newf("fail to connect to the server %v: %w", c.serverHostWithPort, err)
 	}
 	// Finish the handshake here with a timeout instead of leaving it to the
 	// first read or write, which has none.
 	err = netutil.HandshakeTLS(ctx, tlsConn)
 	if err != nil {
 		_ = tlsConn.Close()
-		return nil, errors.Newf("fail to complete the TLS handshake with the server %v: %.0w", c.serverHostWithPort, err)
+		return nil, errors.Newf("fail to complete the TLS handshake with the server %v: %w", c.serverHostWithPort, err)
 	}
 	return newClientConn(tlsConn, addr, c.passwordHash), nil
 }

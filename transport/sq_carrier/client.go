@@ -74,7 +74,7 @@ func (c *client) getQUICConn(ctx context.Context) (*quic.Conn, error) {
 
 	conn, err := netutil.DialQUICEarly(ctx, c.serverHostWithPort, c.tlsConfig)
 	if err != nil {
-		return nil, errors.Newf("fail to connect to the server %v: %.0w", c.serverHostWithPort, err)
+		return nil, errors.Newf("fail to connect to the server %v: %w", c.serverHostWithPort, err)
 	}
 	err = c.authenticate(ctx, conn)
 	if err != nil {

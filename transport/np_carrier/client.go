@@ -142,7 +142,7 @@ func (c *clientConn) fastOpen(req *http.Request, host string, pipeWriter *io.Pip
 func (c *clientConn) connect(req *http.Request, host string) (io.ReadCloser, bool, error) {
 	resp, err := c.clientConn.RoundTrip(req)
 	if err != nil {
-		return nil, false, errors.Newf("CONNECT request to %v failed: %.0w", host, err)
+		return nil, false, errors.Newf("CONNECT request to %v failed: %w", host, err)
 	}
 	if resp.StatusCode != http.StatusOK {
 		_ = resp.Body.Close()
@@ -175,12 +175,12 @@ func (c *client) getConn(ctx context.Context) (*clientConn, error) {
 
 	tlsConn, err := netutil.DialTLS(ctx, c.serverHostWithPort, c.tlsConfig)
 	if err != nil {
-		return nil, errors.Newf("fail to connect to the server %v: %.0w", c.serverHostWithPort, err)
+		return nil, errors.Newf("fail to connect to the server %v: %w", c.serverHostWithPort, err)
 	}
 	err = netutil.HandshakeTLS(ctx, tlsConn)
 	if err != nil {
 		_ = tlsConn.Close()
-		return nil, errors.Newf("fail to complete the TLS handshake with the server %v: %.0w", c.serverHostWithPort, err)
+		return nil, errors.Newf("fail to complete the TLS handshake with the server %v: %w", c.serverHostWithPort, err)
 	}
 	// The transport falls back to HTTP/1.1 when "h2" isn't negotiated, which
 	// NaiveProxy doesn't speak.
