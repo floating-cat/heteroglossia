@@ -19,8 +19,6 @@ type Server struct {
 	targetClient transport.Client
 }
 
-var _ transport.Server = (*Server)(nil)
-
 func NewServer(userPassword *transport.UserPassword, targetClient transport.Client) *Server {
 	return &Server{userPassword, targetClient}
 }
@@ -71,10 +69,6 @@ var (
 	helloUsernamePasswordBytes    = []byte{Version5, helloUsernamePassword}
 	helloNoAcceptableMethodsBytes = []byte{Version5, helloNoAcceptableMethods}
 )
-
-func (s *Server) ListenAndServe(context.Context) error {
-	panic("no implemented")
-}
 
 func (s *Server) Serve(ctx context.Context, conn net.Conn) error {
 	version, err := ioutil.Read1(conn)
@@ -221,7 +215,7 @@ func newConnectionReplyBytes(rep byte) []byte {
 }
 
 func (s *Server) handleClientConnectionRequest(ctx context.Context, conn net.Conn) error {
-	_, bs, err := ioutil.ReadN(conn, 3)
+	bs, err := ioutil.ReadN(conn, 3)
 	if err != nil {
 		return err
 	}

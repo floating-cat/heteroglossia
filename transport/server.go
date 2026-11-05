@@ -13,16 +13,14 @@ type Server interface {
 }
 
 func ForwardTCP(ctx context.Context, accessAddr *SocketAddr, srcRwc io.ReadWriteCloser, targetClient Client) error {
-	select {
-	case <-ctx.Done():
+	if ctx.Err() != nil {
 		_ = srcRwc.Close()
 		return errors.WithStack(ctx.Err())
-	default:
-		targetConn, err := targetClient.DialTCP(ctx, accessAddr)
-		if err != nil {
-			_ = srcRwc.Close()
-			return err
-		}
-		return ioutil.Pipe(srcRwc, targetConn)
 	}
+	targetConn, err := targetClient.DialTCP(ctx, accessAddr)
+	if err != nil {
+		_ = srcRwc.Close()
+		return err
+	}
+	return ioutil.Pipe(srcRwc, targetConn)
 }

@@ -35,10 +35,10 @@ type conn struct {
 	readerBuf    []byte
 	aeadOverhead int
 
-	isClient             bool
-	hasReadFirstPayload  bool
-	hasWriteFirstPayload bool
-	clientWriteOnce      sync.Once
+	isClient                  bool
+	hasReadServerFirstPayload bool
+	hasWriteFirstPayload      bool
+	clientWriteOnce           sync.Once
 	// firstWriteErr is the error from writing the first request, kept so the
 	// next write still reports it when firstWriteTimer's write fails.
 	firstWriteErr error
@@ -157,7 +157,7 @@ func (c *conn) writeClientFirstPayload(payload []byte) error {
 	socks.WriteSOCKSLikeAddr(reqVarLenHeaderBuf, c.accessAddr)
 	reqVarLenHeaderBuf.Write(binary.BigEndian.AppendUint16(reqVarLenHeaderBuf.AvailableBuffer(), uint16(paddingLen)))
 	padding := reqVarLenHeaderBuf.AvailableBuffer()[:paddingLen]
-	_ = randutil.Fill(padding)
+	randutil.Read(padding)
 	reqVarLenHeaderBuf.Write(padding)
 	reqVarLenHeaderBuf.Write(payload)
 
@@ -218,8 +218,8 @@ func (c *conn) Read(p []byte) (n int, err error) {
 }
 
 func (c *conn) readOrWriteTo(b []byte, w io.Writer) (n int, err error) {
-	if c.isClient && !c.hasReadFirstPayload {
-		c.hasReadFirstPayload = true
+	if c.isClient && !c.hasReadServerFirstPayload {
+		c.hasReadServerFirstPayload = true
 		return c.readServerFirstPayload(b, w)
 	}
 
@@ -239,7 +239,7 @@ func (c *conn) readOrWriteTo(b []byte, w io.Writer) (n int, err error) {
 	// +------------------------+---------------------------+
 	// |   2B + 16B AEAD tag    | variable length + 16B tag |
 	// +------------------------+---------------------------+
-	_, payloadLenEncryptedBs, err := ioutil.ReadN(c.TCPConn, lenFieldSize+c.aeadOverhead)
+	payloadLenEncryptedBs, err := ioutil.ReadN(c.TCPConn, lenFieldSize+c.aeadOverhead)
 	if err != nil {
 		return 0, err
 	}
@@ -254,7 +254,7 @@ func (c *conn) readOrWriteTo(b []byte, w io.Writer) (n int, err error) {
 func (c *conn) readServerFirstPayload(b []byte, w io.Writer) (int, error) {
 	respSaltWithFixedLenHeaderEncryptedBs := pool.Get(c.saltSize + reqFixedLenHeaderSize + c.saltSize + c.aeadOverhead)
 	defer pool.Put(respSaltWithFixedLenHeaderEncryptedBs)
-	_, err := ioutil.ReadOnceExpectFull(c.TCPConn, respSaltWithFixedLenHeaderEncryptedBs)
+	err := ioutil.ReadOnceExpectFull(c.TCPConn, respSaltWithFixedLenHeaderEncryptedBs)
 	if err != nil {
 		return 0, err
 	}
@@ -278,7 +278,6 @@ func (c *conn) readServerFirstPayload(b []byte, w io.Writer) (int, error) {
 }
 
 func (c *conn) readClientFirstPayload() (err error) {
-	c.hasReadFirstPayload = true
 	defer func() {
 		if err != nil {
 			// To consistently send RST even when the received buffer is empty,
@@ -292,7 +291,7 @@ func (c *conn) readClientFirstPayload() (err error) {
 	}()
 	reqSaltWithFixedLenHeaderEncryptedBs := pool.Get(c.saltSize + reqFixedLenHeaderSize + c.aeadOverhead)
 	defer pool.Put(reqSaltWithFixedLenHeaderEncryptedBs)
-	_, err = ioutil.ReadOnceExpectFull(c.TCPConn, reqSaltWithFixedLenHeaderEncryptedBs)
+	err = ioutil.ReadOnceExpectFull(c.TCPConn, reqSaltWithFixedLenHeaderEncryptedBs)
 	if err != nil {
 		return err
 	}
@@ -322,7 +321,7 @@ func (c *conn) readClientFirstPayload() (err error) {
 
 	reqVarLenHeaderEncryptedBs := pool.Get(reqVarLenHeaderLen + c.aeadOverhead)
 	defer pool.Put(reqVarLenHeaderEncryptedBs)
-	_, err = ioutil.ReadFull(c.TCPConn, reqVarLenHeaderEncryptedBs)
+	err = ioutil.ReadFull(c.TCPConn, reqVarLenHeaderEncryptedBs)
 	if err != nil {
 		return err
 	}
@@ -360,7 +359,7 @@ func (c *conn) readClientFirstPayload() (err error) {
 func (c *conn) copyReadPayloadEncrypted(b []byte, w io.Writer, payloadLen int) (int, error) {
 	payloadEncryptedBs := pool.Get(payloadLen + c.aeadOverhead)
 	defer pool.Put(payloadEncryptedBs)
-	_, err := ioutil.ReadFull(c.TCPConn, payloadEncryptedBs)
+	err := ioutil.ReadFull(c.TCPConn, payloadEncryptedBs)
 	if err != nil {
 		return 0, err
 	}

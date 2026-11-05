@@ -13,15 +13,12 @@ import (
 	"github.com/floating-cat/heteroglossia/util/contextutil"
 	"github.com/floating-cat/heteroglossia/util/errors"
 	"github.com/floating-cat/heteroglossia/util/ioutil"
-	pool "github.com/libp2p/go-buffer-pool"
 )
 
 type Server struct {
 	authToken    *string
 	targetClient transport.Client
 }
-
-var _ transport.Server = (*Server)(nil)
 
 func NewServer(userPassword *transport.UserPassword, targetClient transport.Client) *Server {
 	return &Server{toBasicAuthToken(userPassword), targetClient}
@@ -34,17 +31,12 @@ func NewServer(userPassword *transport.UserPassword, targetClient transport.Clie
 
 var connectSuccessBytes = []byte("HTTP/1.1 200 OK\r\n\r\n")
 
-func (s *Server) ListenAndServe(context.Context) error {
-	panic("not implemented")
-}
-
 // Serve always consider connection persistent and take little care of HTTP
 // connection header to make the impl simper.
 func (s *Server) Serve(ctx context.Context, conn net.Conn) error {
 	ctx = contextutil.WithSourceAndInboundValues(ctx, conn.RemoteAddr().String(), "HTTP Proxy")
-	buf := pool.Get(ioutil.BufSize)
-	defer pool.Put(buf)
-	connBufReader := ioutil.NewBufioReader(buf, conn)
+	connBufReader := ioutil.GetBufioReader(conn)
+	defer ioutil.PutBufioReader(connBufReader)
 	req, err := http.ReadRequest(connBufReader)
 	if err != nil {
 		return errors.WithStack(err)
@@ -96,12 +88,7 @@ func (s *Server) Serve(ctx context.Context, conn net.Conn) error {
 			_ = targetConn.Close()
 			return errors.WithStack(err)
 		}
-		unreadLen := connBufReader.Buffered()
-		unreadBs, err := connBufReader.Peek(unreadLen)
-		if err != nil {
-			_ = targetConn.Close()
-			return errors.WithStack(err)
-		}
+		unreadBs := ioutil.BufferedBytes(connBufReader)
 		return ioutil.Pipe(ioutil.NewBytesReadPreloadConn(unreadBs, conn), targetConn)
 	}
 
@@ -114,10 +101,10 @@ func (s *Server) Serve(ctx context.Context, conn net.Conn) error {
 // whenever the host changes.
 func (s *Server) relay(ctx context.Context, clientConn net.Conn, clientConnBufReader *bufio.Reader,
 	req *http.Request, targetAddr *transport.SocketAddr) error {
-	buf := pool.Get(ioutil.BufSize)
-	defer pool.Put(buf)
+	// Reset to read from each dialed connection.
+	targetBufReader := ioutil.GetBufioReader(nil)
+	defer ioutil.PutBufioReader(targetBufReader)
 	var targetConn net.Conn
-	var targetBufReader *bufio.Reader
 	var targetHost string
 	defer func() {
 		if targetConn != nil {
@@ -137,7 +124,7 @@ func (s *Server) relay(ctx context.Context, clientConn net.Conn, clientConnBufRe
 				return errors.Append(err, httpError(clientConn, dialErrStatusCode(err), nil))
 			}
 			targetConn, targetHost = dialedConn, host
-			targetBufReader = ioutil.NewBufioReader(buf, targetConn)
+			targetBufReader.Reset(targetConn)
 		}
 
 		removeHopByHopHeaders(req.Header)

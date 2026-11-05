@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"slices"
 	"strings"
 
 	libRule "github.com/floating-cat/heteroglossia/conf/rule"
@@ -161,7 +162,7 @@ func (pair *TLSCertKeyPair) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 		return errors.New(`fail to parse the "tls-cert-key-pair" field`, err)
 	}
 
-	certKeyPairs := strings.Split(certKeyStr, " ")
+	certKeyPairs := strings.Fields(certKeyStr)
 	if len(certKeyPairs) != 2 {
 		return errors.New("the certificate and key file's paths must be separated by whitespace, " +
 			`e.g., "tls-cert-key-pair" = "tls_cert.pem tls_key.pem"`)
@@ -172,32 +173,25 @@ func (pair *TLSCertKeyPair) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 }
 
 func (rules Rules) setupRulesData(ruleDBFilePath string) error {
-	store, err := libRule.NewDomainIPSetRulesQueryStore(ruleDBFilePath)
-	if err != nil {
-		return err
-	}
+	store := libRule.NewDomainIPSetRulesQueryStore(ruleDBFilePath)
 	defer store.Close()
 
 	for i, rule := range rules {
 		err := rule.Matcher.SetupRulesData(store)
 		if err != nil {
-			return errors.Newf("'rules.[%v]': %v", i+1, err.Error())
+			return errors.Newf("'rules.[%v]': %v", i+1, err)
 		}
 	}
 	return nil
 }
 
 func (rules Rules) CopyWithNewRulesData(ruleDBFilePath string) (Rules, error) {
-	newRules := make([]Rule, 0, len(rules))
-	for _, oldRule := range rules {
-		var newRule Rule
-		matcher := oldRule.Matcher.CopyWithBakedRulesOnly()
-		newRule.Matcher = matcher
-		newRule.Policy = oldRule.Policy
-		newRules = append(newRules, newRule)
+	newRules := slices.Clone(rules)
+	for i := range newRules {
+		newRules[i].Matcher = newRules[i].Matcher.CopyWithBakedRulesOnly()
 	}
 
-	err := Rules(newRules).setupRulesData(ruleDBFilePath)
+	err := newRules.setupRulesData(ruleDBFilePath)
 	if err != nil {
 		return nil, err
 	}

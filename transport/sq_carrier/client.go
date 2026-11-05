@@ -20,7 +20,7 @@ import (
 
 type client struct {
 	serverHostWithPort string
-	authHash           [64]byte
+	authCmdBytes       []byte
 	tlsConfig          *tls.Config
 
 	// quicConn caches the shared QUIC connection. SunnyQUIC multiplexes every TCP
@@ -37,10 +37,11 @@ func NewClient(proxyNode *conf.ProxyNode, tlsKeyLog bool) (transport.Client, err
 	if err != nil {
 		return nil, err
 	}
+	authHash := toSunnyQUICAuthHash(proxyNode.Password)
 	return &client{
 		serverHostWithPort: netutil.JoinHostPort(proxyNode.Host, proxyNode.QUICPort),
+		authCmdBytes:       append([]byte{authCommand}, authHash[:]...),
 		tlsConfig:          tlsConfig,
-		authHash:           toSunnyQUICAuthHash(proxyNode.Password),
 	}, nil
 }
 
@@ -54,12 +55,13 @@ func (c *client) DialTCP(ctx context.Context, addr *transport.SocketAddr) (net.C
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
+	streamConn := newStreamConn(stream, conn)
 	err = c.sendTCPConnectCommand(stream, addr)
 	if err != nil {
-		_ = stream.Close()
-		return nil, errors.WithStack(err)
+		_ = streamConn.Close()
+		return nil, err
 	}
-	return newStreamConn(stream, conn), nil
+	return streamConn, nil
 }
 
 // getQUICConn returns a live authenticated QUIC connection, dialing a new
@@ -131,17 +133,12 @@ func (c *client) sendAuthCommand(ctx context.Context, conn *quic.Conn) error {
 		_ = stream.Close()
 	}()
 
-	authCmdBs := pool.Get(1 + len(c.authHash))
-	defer pool.Put(authCmdBs)
-	authCmdBuf := bytes.NewBuffer(authCmdBs[:0])
-	authCmdBuf.WriteByte(authCommand)
-	authCmdBuf.Write(c.authHash[:])
-	_, err = authCmdBuf.WriteTo(stream)
+	_, err = stream.Write(c.authCmdBytes)
 	return errors.WithStack(err)
 }
 
 func (c *client) sendTCPConnectCommand(stream *quic.Stream, addr *transport.SocketAddr) error {
-	tcpConnectCmdBs := pool.Get(1 + 1 + socks.SOCKSLikeAddrSizeInBytes(addr))
+	tcpConnectCmdBs := pool.Get(1 + socks.SOCKSLikeAddrSizeInBytes(addr))
 	defer pool.Put(tcpConnectCmdBs)
 	tcpConnectCmdBuf := bytes.NewBuffer(tcpConnectCmdBs[:0])
 	tcpConnectCmdBuf.WriteByte(tcpConnectCommand)

@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"math/rand/v2"
+	"slices"
 	"sort"
 	"time"
 
@@ -50,15 +51,13 @@ func aeadCipher(psk, salt []byte) (cipher.AEAD, error) {
 }
 
 func deriveSubkey(psk, salt []byte) []byte {
-	keyMaterial := make([]byte, len(psk)+len(salt))
-	copy(keyMaterial, psk)
-	copy(keyMaterial[len(psk):], salt)
+	keyMaterial := slices.Concat(psk, salt)
 	key := make([]byte, len(psk))
 	blake3.DeriveKey(key, "shadowsocks 2022 session subkey", keyMaterial)
 	return key
 }
 
-// weighted1ToN returns a function that picks an int in [0, n), where each
+// weightedIntN returns a function that picks an int in [0, n), where each
 // number has a random chance fixed at creation time. n must be > 0.
 func weightedIntN(n int) func() int {
 	cumulativeWeights := make([]uint64, n)

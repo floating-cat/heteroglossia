@@ -1,7 +1,6 @@
 package transport
 
 import (
-	"context"
 	"net"
 	"net/netip"
 	"strconv"
@@ -13,7 +12,7 @@ import (
 )
 
 type SocketAddr struct {
-	IP     *netip.Addr
+	IP     netip.Addr
 	Domain string
 	Port   uint16
 
@@ -28,7 +27,7 @@ const (
 	Domain AddrType = 3
 )
 
-func NewSocketAddrByIP(ip *netip.Addr, port uint16) *SocketAddr {
+func NewSocketAddrByIP(ip netip.Addr, port uint16) *SocketAddr {
 	addr := new(SocketAddr)
 	addr.IP = ip
 	addr.Port = port
@@ -104,18 +103,6 @@ func (addr *SocketAddr) String() string {
 	}
 }
 
-func parseSocketAddrFromNetworkAddr(ctx context.Context, network, host string) (*SocketAddr, error) {
-	host, portStr, err := net.SplitHostPort(host)
-	if err != nil {
-		return nil, errors.WithStack(err)
-	}
-	port, err := net.DefaultResolver.LookupPort(ctx, network, portStr)
-	if err != nil {
-		return nil, errors.WithStack(err)
-	}
-	return newSocketAddrByHost(host, uint16(port), false)
-}
-
 func newSocketAddrByHost(host string, port uint16, ipv6Required bool) (*SocketAddr, error) {
 	ip, err := netip.ParseAddr(host)
 	if err != nil {
@@ -128,5 +115,5 @@ func newSocketAddrByHost(host string, port uint16, ipv6Required bool) (*SocketAd
 	if ipv6Required && !ip.Is6() {
 		return nil, errors.Newf("require IPv6 address but found %v", host)
 	}
-	return NewSocketAddrByIP(&ip, port), nil
+	return NewSocketAddrByIP(ip, port), nil
 }

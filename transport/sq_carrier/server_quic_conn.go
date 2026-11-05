@@ -40,9 +40,9 @@ func (c *serverQUICConn) handleAuthTimeout() {
 	}
 }
 
-func (c *serverQUICConn) handleStreams(conn *quic.Conn) {
+func (c *serverQUICConn) handleStreams() {
 	for {
-		stream, err := conn.AcceptStream(c.ctx)
+		stream, err := c.quicConn.AcceptStream(c.ctx)
 		if err != nil {
 			if !errors.IsClosedOrCanceled(err) {
 				log.InfoWithError("fail to accept a QUIC stream", errors.WithStack(err))
@@ -50,7 +50,7 @@ func (c *serverQUICConn) handleStreams(conn *quic.Conn) {
 			return
 		}
 		go func() {
-			err = c.handleStream(stream)
+			err := c.handleStream(stream)
 			stream.CancelRead(streamConnCloseErrCode)
 			_ = stream.Close()
 			if err != nil {
@@ -87,7 +87,7 @@ func (c *serverQUICConn) handleStream(stream *quic.Stream) error {
 func (c *serverQUICConn) handleAuthCommand(stream *quic.Stream) error {
 	authHashBs := pool.Get(len(c.authHash))
 	defer pool.Put(authHashBs)
-	_, err := ioutil.ReadFull(stream, authHashBs)
+	err := ioutil.ReadFull(stream, authHashBs)
 	if err != nil {
 		return err
 	}

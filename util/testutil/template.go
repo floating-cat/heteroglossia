@@ -79,7 +79,7 @@ func TestClientWritesAfterFirstWriteDelay(t *testing.T, newClient NewClientFunc,
 
 	// Larger than a Shadowsocks chunk, so the payload spans several of them.
 	payload := make([]byte, 200_000)
-	randutil.Fill(payload)
+	randutil.Read(payload)
 	writeErr := make(chan error, 1)
 	go func() {
 		_, err := conn.Write(payload)

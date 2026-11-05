@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"net/netip"
 	"sync"
 
 	"github.com/floating-cat/heteroglossia/conf"
@@ -25,7 +24,7 @@ import (
 
 type client struct {
 	routing        *conf.Routing
-	routingRWMutex *sync.RWMutex
+	routingRWMutex sync.RWMutex
 	outbounds      map[string]*conf.ProxyNode
 	ruleDBFilePath string
 	tlsKeyLog      bool
@@ -45,7 +44,6 @@ func NewClient(routing *conf.Routing, outbounds map[string]*conf.ProxyNode,
 	ruleDBFilePath string, autoUpdateRuleFiles bool, tlsKeyLog bool) transport.Client {
 	router := &client{
 		routing:        routing,
-		routingRWMutex: new(sync.RWMutex),
 		outbounds:      outbounds,
 		ruleDBFilePath: ruleDBFilePath,
 		tlsKeyLog:      tlsKeyLog,
@@ -59,41 +57,13 @@ func NewClient(routing *conf.Routing, outbounds map[string]*conf.ProxyNode,
 }
 
 func (c *client) DialTCP(ctx context.Context, addr *transport.SocketAddr) (net.Conn, error) {
-	var policy string
+	// default to direct if no routing is configured
+	policy := conf.DirectPolicy
 	if c.routing != nil {
-		c.routingRWMutex.RLock()
-	matchAgain:
-		switch addr.AddrType {
-		case transport.IPv4, transport.IPv6:
-			for _, rule := range c.routing.Rules {
-				if rule.Matcher.MatchIP(addr.IP) {
-					policy = rule.Policy
-					break
-				}
-			}
-		default:
-			for _, rule := range c.routing.Rules {
-				if rule.Matcher.MatchDomain(addr.Domain) {
-					policy = rule.Policy
-					break matchAgain
-				}
-			}
-			// Some clients (e.g., Chrome SmartProxy extension) send IP addresses
-			// within domain types in the SOCKS protocol.
-			ip, err := netip.ParseAddr(addr.Domain)
-			if err == nil {
-				addr = transport.NewSocketAddrByIP(&ip, addr.Port)
-				goto matchAgain
-			}
-		}
-		c.routingRWMutex.RUnlock()
-
+		policy = c.match(addr)
 		if policy == conf.FinalPolicy || policy == "" {
 			policy = c.routing.Final
 		}
-	} else {
-		// default to direct if no routing is configured
-		policy = conf.DirectPolicy
 	}
 
 	var nextClient transport.Client
@@ -118,6 +88,28 @@ func (c *client) DialTCP(ctx context.Context, addr *transport.SocketAddr) (net.C
 		contextutil.AccessTag, addr.String(),
 		contextutil.PolicyTag, cmp.Or[any](ctx.Value(contextutil.PolicyTag), policy))
 	return nextClient.DialTCP(ctx, addr)
+}
+
+// match returns the policy of the first rule that matches addr, or "" if no
+// rule matches.
+func (c *client) match(addr *transport.SocketAddr) string {
+	c.routingRWMutex.RLock()
+	defer c.routingRWMutex.RUnlock()
+	switch addr.AddrType {
+	case transport.IPv4, transport.IPv6:
+		for _, rule := range c.routing.Rules {
+			if rule.Matcher.MatchIP(addr.IP) {
+				return rule.Policy
+			}
+		}
+	default:
+		for _, rule := range c.routing.Rules {
+			if rule.Matcher.MatchDomain(addr.Domain) {
+				return rule.Policy
+			}
+		}
+	}
+	return ""
 }
 
 // getCarrierClient returns the cached carrier client for the given outbound,
@@ -168,14 +160,13 @@ func (c *client) updateRouting() {
 		return
 	}
 
-	c.routingRWMutex.RLock()
+	// No read lock is needed because this is the only goroutine that writes
+	// c.routing.Rules.
 	newRules, err := c.routing.Rules.CopyWithNewRulesData(c.ruleDBFilePath)
 	if err != nil {
-		c.routingRWMutex.RUnlock()
 		log.WarnWithError("fail to update rules' 'matcher'", err)
 		return
 	}
-	c.routingRWMutex.RUnlock()
 
 	c.routingRWMutex.Lock()
 	c.routing.Rules = newRules

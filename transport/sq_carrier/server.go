@@ -53,5 +53,5 @@ func (s *server) serve(ctx context.Context, conn *quic.Conn) {
 		_ = serverConn.close()
 	}()
 	go serverConn.handleAuthTimeout()
-	serverConn.handleStreams(conn)
+	serverConn.handleStreams()
 }

@@ -4,7 +4,7 @@ import (
 	"cmp"
 	"context"
 	"net"
-	"sync/atomic"
+	"sync"
 
 	"github.com/floating-cat/heteroglossia/conf"
 	"github.com/floating-cat/heteroglossia/transport"
@@ -20,9 +20,8 @@ import (
 type server struct {
 	httpSOCKS *conf.HTTPSOCKS
 
-	http         *http.Server
-	socks        *socks.Server
-	targetClient transport.Client
+	http  *http.Server
+	socks *socks.Server
 }
 
 var _ transport.Server = (*server)(nil)
@@ -33,7 +32,6 @@ func NewServer(httpSOCKS *conf.HTTPSOCKS, targetClient transport.Client) transpo
 		httpSOCKS,
 		http.NewServer(userPassword, targetClient),
 		socks.NewServer(userPassword, targetClient),
-		targetClient,
 	}
 }
 
@@ -47,7 +45,6 @@ func (s *server) ListenAndServe(ctx context.Context) error {
 	}
 
 	var unsetProxy func()
-	var hasUnsetProxy atomic.Bool
 	listenHost := s.httpSOCKS.ListenHost
 	addr := netutil.JoinHostPort(listenHost, s.httpSOCKS.Port)
 	return netutil.ListenTCPAndServeWithListenerCallback(ctx, addr, connHandler, func(net.Listener) {
@@ -57,14 +54,8 @@ func (s *server) ListenAndServe(ctx context.Context) error {
 				cmp.Or(s.httpSOCKS.ListenHost, netutil.IPv4Localhost),
 				s.httpSOCKS.Port, s.httpSOCKS.ToUserPassword())
 			if unsetProxyFunc != nil {
-				unsetProxy = func() {
-					if hasUnsetProxy.CompareAndSwap(false, true) {
-						unsetProxyFunc()
-					}
-				}
-				osutil.RegisterProgramTerminationHandler(func() {
-					unsetProxy()
-				})
+				unsetProxy = sync.OnceFunc(unsetProxyFunc)
+				osutil.RegisterProgramTerminationHandler(unsetProxy)
 			}
 		}
 	}, func() {

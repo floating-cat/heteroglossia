@@ -15,14 +15,15 @@ type Client interface {
 
 func NewRoutedHTTPClient(client Client) *http.Client {
 	tr := netutil.NewHTTPTransport()
-	tr.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
-		addrStr, err := parseSocketAddrFromNetworkAddr(ctx, network, addr)
+	tr.DialContext = func(ctx context.Context, _, addr string) (net.Conn, error) {
+		// net/http always passes a host with a numeric port.
+		socketAddr, err := ParseSocketAddr(addr, true, 0)
 		if err != nil {
 			return nil, err
 		}
 
 		ctx = contextutil.WithSourceAndInboundValues(ctx, "hg binary itself (e.g., binary/rule file updates)", "internal HTTP Client")
-		return client.DialTCP(ctx, addrStr)
+		return client.DialTCP(ctx, socketAddr)
 	}
 	return netutil.NewHTTPClient(tr)
 }

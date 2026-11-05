@@ -7,7 +7,6 @@ import (
 	"encoding/pem"
 	"os"
 	"path"
-	"slices"
 	"sync"
 
 	"github.com/floating-cat/heteroglossia/conf"
@@ -21,15 +20,16 @@ import (
 )
 
 var (
-	tlsH2ServerConfigMap    = make(map[string]*tls.Config)
-	tlsH3ServerConfigMap    = make(map[string]*tls.Config)
+	tlsServerConfigMap      = make(map[tlsServerConfigKey]*tls.Config)
 	tlsServerConfigMapMutex sync.Mutex
-
-	h2ALPN = []string{"h2", "http/1.1"}
-	h3ALPN = []string{"h3"}
 
 	tlsKeyLogFile = sync.OnceValues(openTLSKeyLogFile)
 )
+
+type tlsServerConfigKey struct {
+	host  string
+	http3 bool
+}
 
 const tlsKeyLogFilepath = "logs/tls_key.log"
 
@@ -71,11 +71,7 @@ func NewClientConfig(host string, tlsCustomCertFile string, tlsKeyLog bool, http
 		}
 		tlsConfig.KeyLogWriter = tlsKeyLogFile
 	}
-	if http3 {
-		tlsConfig.NextProtos = h3ALPN
-	} else {
-		tlsConfig.NextProtos = h2ALPN
-	}
+	tlsConfig.NextProtos = nextProtos(http3)
 	tlsConfig.ClientSessionCache = tls.NewLRUClientSessionCache(0)
 	return tlsConfig, nil
 }
@@ -105,13 +101,7 @@ func ServerConfig(host string, tlsCertKeyPair *conf.TLSCertKeyPair, http3 bool) 
 	tlsServerConfigMapMutex.Lock()
 	defer tlsServerConfigMapMutex.Unlock()
 
-	var tlsConfig *tls.Config
-	var ok bool
-	if http3 {
-		tlsConfig, ok = tlsH3ServerConfigMap[host]
-	} else {
-		tlsConfig, ok = tlsH2ServerConfigMap[host]
-	}
+	tlsConfig, ok := tlsServerConfigMap[tlsServerConfigKey{host, http3}]
 	if ok {
 		return tlsConfig, nil
 	}
@@ -128,24 +118,26 @@ func ServerConfig(host string, tlsCertKeyPair *conf.TLSCertKeyPair, http3 bool) 
 		}
 		tlsConfig = &tls.Config{Certificates: []tls.Certificate{cert}}
 	}
-	tlsConfig.NextProtos = h2ALPN
+	tlsH3Config := tlsConfig.Clone()
+	tlsH3Config.NextProtos = nextProtos(true)
+	tlsConfig.NextProtos = nextProtos(false)
 	if tlsCertKeyPair == nil {
 		// The connections of the tls-alpn-01 challenge, which autocert tries
 		// first, only offer this protocol, so their handshakes fail without it.
-		tlsConfig.NextProtos = slices.Concat(h2ALPN, []string{acme.ALPNProto})
+		tlsConfig.NextProtos = append(tlsConfig.NextProtos, acme.ALPNProto)
 	}
-	tlsConfig.ClientSessionCache = tls.NewLRUClientSessionCache(0)
-	tlsH3Config := tlsConfig.Clone()
-	tlsH3Config.NextProtos = h3ALPN
-	tlsH3Config.ClientSessionCache = tls.NewLRUClientSessionCache(0)
+	tlsServerConfigMap[tlsServerConfigKey{host, false}] = tlsConfig
+	tlsServerConfigMap[tlsServerConfigKey{host, true}] = tlsH3Config
+	return tlsServerConfigMap[tlsServerConfigKey{host, http3}], nil
+}
 
-	tlsH2ServerConfigMap[host] = tlsConfig
-	tlsH3ServerConfigMap[host] = tlsH3Config
-
+// nextProtos returns a new slice of the ALPN protocols for HTTP/3, or for
+// HTTP/2 with an HTTP/1.1 fallback.
+func nextProtos(http3 bool) []string {
 	if http3 {
-		return tlsH3Config, nil
+		return []string{"h3"}
 	}
-	return tlsConfig, nil
+	return []string{"h2", "http/1.1"}
 }
 
 func newAutoCertConfig(ctx context.Context, host string) *tls.Config {

@@ -9,18 +9,17 @@ import (
 
 func TestPrivateIPMatch(t *testing.T) {
 	matcher := newMatcher([]string{"ip-set-tag/private"})
-	store, err := NewDomainIPSetRulesQueryStore("../../domain-ip-set-rules-sample.db")
-	must.NoError(t, err)
-	err = matcher.SetupRulesData(store)
+	store := NewDomainIPSetRulesQueryStore("../../domain-ip-set-rules-sample.db")
+	defer store.Close()
+	err := matcher.SetupRulesData(store)
 	must.NoError(t, err)
 
-	must.True(t, matcher.MatchIP(new(netip.MustParseAddr("127.0.0.1"))))
+	must.True(t, matcher.MatchIP(netip.MustParseAddr("127.0.0.1")))
 }
 
 func TestInvalidIPCIDRRules(t *testing.T) {
 	for _, rule := range []string{"ip/foo", "cidr/foo/42"} {
 		matcher := newMatcher([]string{rule})
-		//goland:noinspection GoMaybeNil
 		err := matcher.SetupRulesData(nil)
 		must.Error(t, err)
 	}
@@ -29,7 +28,6 @@ func TestInvalidIPCIDRRules(t *testing.T) {
 func TestInvalidDomainRules(t *testing.T) {
 	for _, rule := range []string{"domain-full/", "domain-suffix/.example.com"} {
 		matcher := newMatcher([]string{rule})
-		//goland:noinspection GoMaybeNil
 		err := matcher.SetupRulesData(nil)
 		must.Error(t, err)
 	}
@@ -41,7 +39,6 @@ func TestDomainMatchIgnoresCase(t *testing.T) {
 		"domain-suffix/example.ORG",
 		`domain-regex/^www\.Example\.net$`,
 	})
-	//goland:noinspection GoMaybeNil
 	err := matcher.SetupRulesData(nil)
 	must.NoError(t, err)
 
@@ -56,7 +53,6 @@ func TestDomainWithTrailingDotMatch(t *testing.T) {
 		"domain-suffix/example.org.",
 		`domain-regex/^www\.example\.net$`,
 	})
-	//goland:noinspection GoMaybeNil
 	err := matcher.SetupRulesData(nil)
 	must.NoError(t, err)
 

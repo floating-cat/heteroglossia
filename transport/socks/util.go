@@ -68,21 +68,21 @@ func ReadSOCKSLikeAddr(r io.Reader) (*transport.SocketAddr, error) {
 		return nil, err
 	}
 
-	var ip *netip.Addr
+	var ip netip.Addr
 	var domain string
 	switch addressType {
 	case connectionAddressIPv4:
-		_, ipv4, err := ioutil.ReadN(r, 4)
+		ipv4, err := ioutil.ReadN(r, 4)
 		if err != nil {
 			return nil, err
 		}
-		ip = new(netip.AddrFrom4([4]byte(ipv4)))
+		ip = netip.AddrFrom4([4]byte(ipv4))
 	case connectionAddressIPv6:
-		_, ipv6, err := ioutil.ReadN(r, 16)
+		ipv6, err := ioutil.ReadN(r, 16)
 		if err != nil {
 			return nil, err
 		}
-		ip = new(netip.AddrFrom16([16]byte(ipv6)))
+		ip = netip.AddrFrom16([16]byte(ipv6))
 	case connectionAddressDomain:
 		domain, err = ioutil.ReadStringByUint8(r)
 		if err != nil {
@@ -92,13 +92,13 @@ func ReadSOCKSLikeAddr(r io.Reader) (*transport.SocketAddr, error) {
 		err = errors.Newf("unknown address type %v", addressType)
 		return nil, &invalidAddrError{err, connectionAddrTypeNotSupported}
 	}
-	_, portBs, err := ioutil.ReadN(r, 2)
+	portBs, err := ioutil.ReadN(r, 2)
 	if err != nil {
 		return nil, err
 	}
 
 	port := binary.BigEndian.Uint16(portBs)
-	if ip != nil {
+	if ip.IsValid() {
 		return transport.NewSocketAddrByIP(ip, port), nil
 	}
 	addr, err := transport.NewSocketAddrByDomain(domain, port)
@@ -109,31 +109,17 @@ func ReadSOCKSLikeAddr(r io.Reader) (*transport.SocketAddr, error) {
 }
 
 func WriteSOCKSLikeAddr(buf *bytes.Buffer, addr *transport.SocketAddr) {
-	writeAddrType(buf, addr)
-	writeAddrAndPort(buf, addr)
-}
-
-func writeAddrType(buf *bytes.Buffer, addr *transport.SocketAddr) {
 	switch addr.AddrType {
 	case transport.IPv4:
 		buf.WriteByte(connectionAddressIPv4)
+		buf.Write(addr.IP.AsSlice())
 	case transport.IPv6:
 		buf.WriteByte(connectionAddressIPv6)
-	default:
-		buf.WriteByte(connectionAddressDomain)
-	}
-}
-
-func writeAddrAndPort(buf *bytes.Buffer, addr *transport.SocketAddr) {
-	switch addr.AddrType {
-	case transport.IPv4, transport.IPv6:
 		buf.Write(addr.IP.AsSlice())
 	default:
+		buf.WriteByte(connectionAddressDomain)
 		buf.WriteByte(byte(len(addr.Domain)))
-		buf.Write([]byte(addr.Domain))
+		buf.WriteString(addr.Domain)
 	}
-
-	bs := make([]byte, 2)
-	binary.BigEndian.PutUint16(bs, addr.Port)
-	buf.Write(bs)
+	buf.Write(binary.BigEndian.AppendUint16(buf.AvailableBuffer(), addr.Port))
 }

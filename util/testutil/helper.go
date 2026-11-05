@@ -19,7 +19,11 @@ import (
 	"github.com/shoenig/test/must"
 )
 
-const Timeout = 5 * time.Second
+const (
+	Timeout = 5 * time.Second
+	// serverStartupDelay is how long to wait for a server to start up
+	serverStartupDelay = 10 * time.Millisecond
+)
 
 func startTestServer(t *testing.T, newServer NewServerFunc) *conf.Hg {
 	t.Helper()
@@ -37,8 +41,7 @@ func startTestServer(t *testing.T, newServer NewServerFunc) *conf.Hg {
 		server := newServer(hg, targetClient, fallbackHTTPServer)
 		serverErr <- server.ListenAndServe(ctx)
 	}()
-	// sleep briefly for the server to start up
-	time.Sleep(10 * time.Millisecond)
+	time.Sleep(serverStartupDelay)
 
 	// Wait for the server and its fallback site to shut down, so they don't
 	// outlive the test and their errors are still checked.

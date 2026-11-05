@@ -51,7 +51,7 @@ func main() {
 	ctx := context.Background()
 	if config.Misc.Profiling {
 		go func() {
-			profilingAddr := netutil.JoinHostPort("127.0.0.1", config.Misc.ProfilingPort)
+			profilingAddr := netutil.JoinHostPort(netutil.IPv4Localhost, config.Misc.ProfilingPort)
 			err := netutil.ListenUnencryptedHTTPAndServe(ctx, profilingAddr, nil)
 			if err != nil {
 				log.Error("fail to start the profiling server", err)
@@ -101,11 +101,11 @@ func main() {
 
 	if config.Misc.HgBinaryAutoUpdate {
 		go updater.StartUpdateCron(func() {
-			success, latestVersion, err := updater.UpdateHgBinary(transport.NewRoutedHTTPClient(routerClient))
+			latestVersion, err := updater.UpdateHgBinary(transport.NewRoutedHTTPClient(routerClient))
 			if err != nil {
 				log.WarnWithError("fail to update the hg binary", err)
 			}
-			if !success {
+			if latestVersion == "" {
 				return
 			}
 

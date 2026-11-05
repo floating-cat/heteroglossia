@@ -18,7 +18,6 @@ import (
 	"github.com/floating-cat/heteroglossia/util/log"
 	"github.com/floating-cat/heteroglossia/util/netutil"
 	"github.com/floating-cat/heteroglossia/util/tlsutil"
-	pool "github.com/libp2p/go-buffer-pool"
 )
 
 type Server struct {
@@ -62,9 +61,8 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 // serve serves conn and closes it, unless it hands conn to the fallback site,
 // which closes conn when done.
 func (s *Server) serve(ctx context.Context, conn net.Conn) error {
-	buf := pool.Get(ioutil.BufSize)
-	defer pool.Put(buf)
-	bufReader := ioutil.NewBufioReader(buf, conn)
+	bufReader := ioutil.GetBufioReader(conn)
+	defer ioutil.PutBufioReader(bufReader)
 
 	authenticated, err := s.HasPasswordHash(bufReader)
 	if err != nil {
@@ -78,15 +76,11 @@ func (s *Server) serve(ctx context.Context, conn net.Conn) error {
 		return err
 	}
 
-	unreadBs, err := bufReader.Peek(bufReader.Buffered())
-	if err != nil {
-		_ = conn.Close()
-		return errors.WithStack(err)
-	}
-	// The fallback site keeps reading conn after buf goes back to the pool, so
-	// it gets a copy of the peeked bytes.
+	// The fallback site keeps reading conn after bufReader goes back to the
+	// pool, so it gets a copy of the buffered bytes.
+	unreadBs := bytes.Clone(ioutil.BufferedBytes(bufReader))
 	//goland:noinspection GoResourceLeak
-	s.fallbackHTTPServer.Serve(ioutil.NewBytesReadPreloadConn(bytes.Clone(unreadBs), conn), "Trojan carrier")
+	s.fallbackHTTPServer.Serve(ioutil.NewBytesReadPreloadConn(unreadBs, conn), "Trojan carrier")
 	return nil
 }
 
@@ -140,16 +134,11 @@ func (s *Server) ServeAuthenticated(ctx context.Context, r *bufio.Reader, conn n
 	if err != nil {
 		return err
 	}
-	crlfBs := make([]byte, 2)
-	_, err = ioutil.ReadFull(r, crlfBs)
+	_, err = r.Discard(len(crlf))
 	if err != nil {
 		return errors.WithStack(err)
 	}
 
-	unreadLen := r.Buffered()
-	unreadBs, err := r.Peek(unreadLen)
-	if err != nil {
-		return errors.WithStack(err)
-	}
+	unreadBs := ioutil.BufferedBytes(r)
 	return transport.ForwardTCP(ctx, accessAddr, ioutil.NewBytesReadPreloadConn(unreadBs, conn), s.targetClient)
 }

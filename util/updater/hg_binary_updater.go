@@ -28,36 +28,38 @@ var hgBinaryName = func() string {
 	return "hg"
 }()
 
-func UpdateHgBinary(client *http.Client) (bool, string, error) {
+// UpdateHgBinary updates the hg binary to the latest release and returns the
+// latest version tag, or "" if the binary is already the latest one.
+func UpdateHgBinary(client *http.Client) (string, error) {
 	currentVersion := "v" + cli.Version
 	if !semver.IsValid(currentVersion) {
-		return false, "", errors.New("the current binary has an invalid semantic version, so skip the update")
+		return "", errors.New("the current binary has an invalid semantic version, so skip the update")
 	}
-	latestTagVersion, err := latestTagVersion(client)
+	latestVersion, err := latestVersionTag(client)
 	if err != nil {
-		return false, "", err
+		return "", err
 	}
-	if !semver.IsValid(latestTagVersion) {
-		return false, "", errors.New("the latest version from GitHub is an invalid semantic version so skipping update")
+	if !semver.IsValid(latestVersion) {
+		return "", errors.New("the latest version from GitHub is an invalid semantic version so skipping update")
 	}
 
-	if semver.Compare(latestTagVersion, currentVersion) > 0 {
-		log.Info("start to update to the latest release version of heteroglossia", "version", latestTagVersion)
+	if semver.Compare(latestVersion, currentVersion) > 0 {
+		log.Info("start to update to the latest release version of heteroglossia", "version", latestVersion)
 		// return an absolute path
 		executablePath, err := os.Executable()
 		if err != nil {
-			return false, "", errors.WithStack(err)
+			return "", errors.WithStack(err)
 		}
-		err = updateFile(client, executablePath, hgBinaryURL(latestTagVersion), hgBinarySHA256SumURL(latestTagVersion))
+		err = updateFile(client, executablePath, hgBinaryURL(latestVersion), hgBinarySHA256SumURL(latestVersion))
 		if err != nil {
-			return false, "", err
+			return "", err
 		}
-		return true, latestTagVersion, nil
+		return latestVersion, nil
 	}
-	return false, "", err
+	return "", nil
 }
 
-func latestTagVersion(client *http.Client) (string, error) {
+func latestVersionTag(client *http.Client) (string, error) {
 	resp, err := client.Get(hgBinaryLatestVersionURL)
 	if err != nil {
 		return "", errors.WithStack(err)
@@ -75,7 +77,7 @@ func latestTagVersion(client *http.Client) (string, error) {
 		return "", errors.WithStack(err)
 	}
 	if latest.TagName == "" {
-		return "", errors.New("fail to get the last tag name from GitHub")
+		return "", errors.New("fail to get the latest tag name from GitHub")
 	}
 	return latest.TagName, nil
 }

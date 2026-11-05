@@ -25,38 +25,35 @@ func Read1(r io.Reader) (byte, error) {
 	return bs[0], errors.WithStack(err)
 }
 
-func ReadN(r io.Reader, n int) (int, []byte, error) {
+func ReadN(r io.Reader, n int) ([]byte, error) {
 	bs := make([]byte, n)
-	count, err := io.ReadFull(r, bs)
-	return count, bs, errors.WithStack(err)
+	return bs, ReadFull(r, bs)
 }
 
 // ReadOnceExpectFull reads buf with a single Read call and fails if fewer than
 // len(buf) bytes arrive. To process the salt and the fixed-length header,
 // servers and clients MUST make exactly one read call.
 // https://github.com/Shadowsocks-NET/shadowsocks-specs/blob/main/2022-1-shadowsocks-2022-edition.md#313-detection-prevention
-func ReadOnceExpectFull(r io.Reader, buf []byte) (int, error) {
+func ReadOnceExpectFull(r io.Reader, buf []byte) error {
 	count, err := r.Read(buf)
 	if err == nil && count < len(buf) {
-		return count, errors.Newf("expect %v byte(s) in one read call, but got %v: %w",
+		return errors.Newf("expect %v byte(s) in one read call, but got %v: %w",
 			len(buf), count, io.ErrUnexpectedEOF)
 	}
-	return count, errors.WithStack(err)
+	return errors.WithStack(err)
 }
 
-func ReadFull(r io.Reader, buf []byte) (int, error) {
-	return errors.WithStack2(io.ReadFull(r, buf))
+func ReadFull(r io.Reader, buf []byte) error {
+	_, err := io.ReadFull(r, buf)
+	return errors.WithStack(err)
 }
 
 func ReadByUint8(r io.Reader) ([]byte, error) {
-	b, err := Read1(r)
+	n, err := Read1(r)
 	if err != nil {
-		return nil, errors.WithStack(err)
+		return nil, err
 	}
-
-	bs := make([]byte, b)
-	_, err = io.ReadFull(r, bs)
-	return bs, errors.WithStack(err)
+	return ReadN(r, int(n))
 }
 
 func ReadStringByUint8(r io.Reader) (string, error) {

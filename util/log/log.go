@@ -3,7 +3,6 @@ package log
 import (
 	"log/slog"
 	"os"
-	"sync/atomic"
 
 	"github.com/floating-cat/heteroglossia/util/errors"
 	"github.com/floating-cat/heteroglossia/util/osutil"
@@ -11,7 +10,6 @@ import (
 
 var (
 	defaultWriter = os.Stderr
-	verbose       = atomic.Bool{}
 	logLevel      = new(slog.LevelVar)
 )
 
@@ -19,9 +17,8 @@ func init() {
 	slog.SetDefault(slog.New(slog.NewTextHandler(defaultWriter, &slog.HandlerOptions{Level: logLevel})))
 }
 
-func SetVerbose(b bool) {
-	verbose.Store(b)
-	if b {
+func SetVerbose(verbose bool) {
+	if verbose {
 		logLevel.Set(slog.LevelDebug)
 	} else {
 		logLevel.Set(slog.LevelInfo)
@@ -31,7 +28,8 @@ func SetVerbose(b bool) {
 var Info = slog.Info
 
 func InfoWithError(msg string, err error, args ...any) {
-	if verbose.Load() == true {
+	// Verbose logging prints the error's stack trace.
+	if logLevel.Level() <= slog.LevelDebug {
 		slog.Info(msg, args...)
 		errors.Print(defaultWriter, err)
 	} else {

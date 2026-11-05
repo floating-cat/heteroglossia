@@ -3,7 +3,9 @@ package conf
 import (
 	"encoding/json/v2"
 	"fmt"
+	"maps"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -36,7 +38,7 @@ func Parse(configFilePath string, ruleDBFilePath string) (*Config, error) {
 	if err == nil && config.Routing != nil && ruleDBFilePath != "" {
 		err = config.Routing.Rules.setupRulesData(ruleDBFilePath)
 		if err != nil {
-			err = errors.Newf("'routing': %v", err.Error())
+			err = errors.Newf("'routing': %v", err)
 		}
 	}
 	if err != nil {
@@ -52,9 +54,9 @@ func validate(config *Config) error {
 		if netutil.IsIPOrHostname(host) {
 			return nil
 		}
-		return govy.NewRuleError("must be a valid IP address or a hostname that follows RFC 1123", "host")
+		return govy.NewRuleError("must be a valid IP address or a hostname that follows RFC 1123", "host_invalid")
 	})
-	var portRules = govy.NewRuleSet(rules.GTE[uint16](1), rules.LTE[uint16](65535))
+	var portRule = rules.GTE[uint16](1)
 
 	var httpSOCKSValidator = govy.New(
 		govy.For(func(h HTTPSOCKS) string { return h.ListenHost }).
@@ -63,7 +65,7 @@ func validate(config *Config) error {
 			Rules(hostRule),
 		govy.For(func(h HTTPSOCKS) uint16 { return h.Port }).
 			WithName("port").
-			Rules(portRules),
+			Rules(portRule),
 	)
 
 	var hgValidator = govy.New(
@@ -80,17 +82,17 @@ func validate(config *Config) error {
 			Required(),
 		govy.ForPointer(func(h Hg) *uint16 { return h.TCPPort }).
 			WithName("tcp-port").
-			Rules(portRules),
+			Rules(portRule),
 		govy.For(func(h Hg) uint16 { return h.TLSPort }).
 			WithName("tls-port").
-			Rules(portRules),
+			Rules(portRule),
 		govy.For(func(h Hg) uint16 { return h.QUICPort }).
 			WithName("quic-port").
-			Rules(portRules),
+			Rules(portRule),
 	)
 
 	var inboundsValidator = govy.New(
-		govy.For(func(i Inbounds) Inbounds { return i }).
+		govy.For(govy.GetSelf[Inbounds]()).
 			Rules(govy.NewRule(func(i Inbounds) error {
 				if i.HTTPSOCKS == nil && i.Hg == nil {
 					return govy.NewRuleError(
@@ -116,13 +118,13 @@ func validate(config *Config) error {
 			Required(),
 		govy.ForPointer(func(n *ProxyNode) *uint16 { return n.TCPPort }).
 			WithName("tcp-port").
-			Rules(portRules),
+			Rules(portRule),
 		govy.For(func(n *ProxyNode) uint16 { return n.TLSPort }).
 			WithName("tls-port").
-			Rules(portRules),
+			Rules(portRule),
 		govy.For(func(n *ProxyNode) uint16 { return n.QUICPort }).
 			WithName("quic-port").
-			Rules(portRules),
+			Rules(portRule),
 	).When(func(t *ProxyNode) bool {
 		return t != nil
 	})
@@ -162,7 +164,7 @@ func validate(config *Config) error {
 	)
 
 	quotedOutboundNames := make([]string, 0, len(config.Outbounds))
-	for name := range config.Outbounds {
+	for _, name := range slices.Sorted(maps.Keys(config.Outbounds)) {
 		quotedOutboundNames = append(quotedOutboundNames, strconv.Quote(name))
 	}
 	outboundNames := strings.Join(quotedOutboundNames, " ")
@@ -174,12 +176,13 @@ func validate(config *Config) error {
 			WithName("policy").
 			Required().
 			Rules(govy.NewRule(func(policy string) error {
-				if policy == "direct" || policy == "reject" || policy == "final" {
+				if policy == DirectPolicy || policy == RejectPolicy || policy == FinalPolicy {
 					return nil
 				}
 				if _, ok := config.Outbounds[policy]; !ok {
 					return govy.NewRuleError(fmt.Sprintf(
-						`must be "direct", "reject", "final" or an outbound name (%v)`, outboundNames),
+						"must be %q, %q, %q or an outbound name (%v)",
+						DirectPolicy, RejectPolicy, FinalPolicy, outboundNames),
 						"rule_policy_invalid")
 				}
 				return nil
@@ -214,10 +217,10 @@ func validate(config *Config) error {
 			WithName("profiling-port").
 			// profiling-port only needs to be valid when profiling is enabled
 			When(func(m Misc) bool { return m.Profiling }).
-			Rules(portRules),
+			Rules(portRule),
 	)
 
-	var nonNullValueOutboundsRules = govy.For(func(c *Config) *Config { return c }).
+	var nonNullValueOutboundsRules = govy.For(govy.GetSelf[*Config]()).
 		When(func(c *Config) bool { return c.Outbounds != nil }).
 		Rules(govy.NewRule(func(c *Config) error {
 			for name := range c.Outbounds {
@@ -235,6 +238,11 @@ func validate(config *Config) error {
 			Include(inboundsValidator),
 		govy.ForMap(func(c *Config) map[string]*ProxyNode { return c.Outbounds }).
 			WithName("outbounds").
+			// The router handles these policies itself, so it can never reach
+			// an outbound with one of these names.
+			RulesForKeys(rules.NotOneOf(DirectPolicy, RejectPolicy, FinalPolicy).
+				WithMessagef("must not be %q, %q or %q, which are built-in policies",
+					DirectPolicy, RejectPolicy, FinalPolicy)).
 			IncludeForValues(proxyNodeValidator),
 		govy.ForPointer(func(c *Config) *Routing { return c.Routing }).
 			WithName("routing").
@@ -252,7 +260,7 @@ func validate(config *Config) error {
 func resolveAllFilePathsToConfigFolder(config *Config, configFileFolder string) {
 	hg := config.Inbounds.Hg
 	if hg != nil {
-		tlsCertKeyPair := config.Inbounds.Hg.TLSCertKeyPair
+		tlsCertKeyPair := hg.TLSCertKeyPair
 		if tlsCertKeyPair != nil {
 			tlsCertKeyPair.CertFile = joinIfRelative(configFileFolder, tlsCertKeyPair.CertFile)
 			tlsCertKeyPair.KeyFile = joinIfRelative(configFileFolder, tlsCertKeyPair.KeyFile)

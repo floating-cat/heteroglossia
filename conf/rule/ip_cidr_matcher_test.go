@@ -24,7 +24,7 @@ func TestIPRulesWithIP(t *testing.T) {
 	for _, tt := range tests {
 		ip := netip.MustParseAddr(tt.rule)
 		matcher := newIPCIDRMatcher(t, ip, ip.BitLen())
-		must.Eq(t, tt.expected, matcher.MatchIP(new(netip.MustParseAddr(tt.input))), must.Sprintf("no match: %v", tt))
+		must.Eq(t, tt.expected, matcher.MatchIP(netip.MustParseAddr(tt.input)), must.Sprintf("no match: %v", tt))
 	}
 }
 
@@ -45,7 +45,7 @@ func TestCIDRRulesWithIP(t *testing.T) {
 	for _, tt := range tests {
 		prefix := netip.MustParsePrefix(tt.rule)
 		matcher := newIPCIDRMatcher(t, prefix.Addr(), prefix.Bits())
-		must.Eq(t, tt.expected, matcher.MatchIP(new(netip.MustParseAddr(tt.input))), must.Sprintf("no match: %v", tt))
+		must.Eq(t, tt.expected, matcher.MatchIP(netip.MustParseAddr(tt.input)), must.Sprintf("no match: %v", tt))
 	}
 }
 

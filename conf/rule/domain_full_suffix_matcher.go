@@ -1,9 +1,6 @@
 package rule
 
-import (
-	"slices"
-	"strings"
-)
+import "strings"
 
 type domainFullAndSuffixMatcher map[string]*domainSegments
 
@@ -70,11 +67,10 @@ func (matcher domainFullAndSuffixMatcher) addDomainFullOrSuffixRule(domain strin
 }
 
 func (matcher domainFullAndSuffixMatcher) match(domain string) bool {
-	segments := strings.Split(domain, ".")
 	loopedDomainMatcher := matcher
-	var loopedSegment *domainSegments
-	for _, segment := range slices.Backward(segments) {
-		nextSegment, ok := loopedDomainMatcher[segment]
+	for {
+		i := strings.LastIndexByte(domain, '.')
+		nextSegment, ok := loopedDomainMatcher[domain[i+1:]]
 		if !ok {
 			return false
 		}
@@ -82,13 +78,11 @@ func (matcher domainFullAndSuffixMatcher) match(domain string) bool {
 		if nextSegment.match == suffix {
 			return true
 		}
-		loopedDomainMatcher = nextSegment.domainMatcher
-		loopedSegment = nextSegment
+		if i < 0 {
+			return nextSegment.match == full
+		}
+		loopedDomainMatcher, domain = nextSegment.domainMatcher, domain[:i]
 	}
-	if loopedSegment == nil {
-		panic("domain can't be empty")
-	}
-	return loopedSegment.match == full
 }
 
 // A fully qualified domain name may end with a dot for the DNS root (e.g.,

@@ -11,12 +11,10 @@ import (
 	"github.com/floating-cat/heteroglossia/transport/np_carrier"
 	"github.com/floating-cat/heteroglossia/transport/tr_carrier"
 	"github.com/floating-cat/heteroglossia/util/contextutil"
-	"github.com/floating-cat/heteroglossia/util/errors"
 	"github.com/floating-cat/heteroglossia/util/ioutil"
 	"github.com/floating-cat/heteroglossia/util/log"
 	"github.com/floating-cat/heteroglossia/util/netutil"
 	"github.com/floating-cat/heteroglossia/util/tlsutil"
-	pool "github.com/libp2p/go-buffer-pool"
 )
 
 // server serves Trojan and NaiveProxy on the same TLS port. After the TLS
@@ -73,9 +71,8 @@ func (s *server) ListenAndServe(ctx context.Context) error {
 // serve hands conn to the Trojan carrier when the first few bytes match the
 // Trojan protocol, unless it hands conn to the NaiveProxy server.
 func (s *server) serve(ctx context.Context, conn *tls.Conn, naiveproxyLn *netutil.ConnListener) error {
-	buf := pool.Get(ioutil.BufSize)
-	defer pool.Put(buf)
-	bufReader := ioutil.NewBufioReader(buf, conn)
+	bufReader := ioutil.GetBufioReader(conn)
+	defer ioutil.PutBufioReader(bufReader)
 
 	isTrojan, err := s.trojan.HasPasswordHash(bufReader)
 	if err != nil {
@@ -90,13 +87,9 @@ func (s *server) serve(ctx context.Context, conn *tls.Conn, naiveproxyLn *netuti
 		return err
 	}
 
-	unreadBs, err := bufReader.Peek(bufReader.Buffered())
-	if err != nil {
-		_ = conn.Close()
-		return errors.WithStack(err)
-	}
-	// The NaiveProxy server keeps reading conn after buf goes back to the pool,
-	// so it gets a copy of the peeked bytes.
-	naiveproxyLn.Push(ioutil.NewBytesReadPreloadTLSConn(bytes.Clone(unreadBs), conn))
+	// The NaiveProxy server keeps reading conn after bufReader goes back to the
+	// pool, so it gets a copy of the buffered bytes.
+	unreadBs := bytes.Clone(ioutil.BufferedBytes(bufReader))
+	naiveproxyLn.Push(ioutil.NewBytesReadPreloadTLSConn(unreadBs, conn))
 	return nil
 }

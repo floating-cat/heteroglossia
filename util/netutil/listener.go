@@ -17,28 +17,19 @@ var (
 	serverListener = sync.Map{}
 )
 
-func listenTCPAndAccept(ctx context.Context, addr string,
-	listenHandler func(ln net.Listener) error, listenFinishedCallback func()) error {
+func listenTCPAndAccept(ctx context.Context, addr string, listenHandler func(ln net.Listener) error) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	// https://github.com/golang/go/issues/28120
-	// ctx in Listen func doesn't cancel listener,
-	// so we use cancel() with ln.Close() to close
+	// ctx in Listen func doesn't cancel listener, so we use cancel() with
+	// ln.Close() to close
 	ln, err := listenConfig.Listen(ctx, "tcp", addr)
 	if err != nil {
 		return errors.WithStack(err)
 	}
-	go func() {
-		<-ctx.Done()
-		_ = ln.Close()
-	}()
-	addServerListener(ln)
-	defer func() {
-		removeServerListener(ln)
-		if listenFinishedCallback != nil {
-			listenFinishedCallback()
-		}
-	}()
+	context.AfterFunc(ctx, func() { _ = ln.Close() })
+	serverListener.Store(ln, struct{}{})
+	defer serverListener.Delete(ln)
 
 	err = listenHandler(ln)
 	if errors.IsClosedOrCanceled(err) {
@@ -54,23 +45,20 @@ func ListenTCPAndServe(ctx context.Context, addr string, connHandler func(tcpCon
 func ListenTCPAndServeWithListenerCallback(ctx context.Context, addr string,
 	connHandler func(tcpConn *net.TCPConn), listenSuccessCallback func(ln net.Listener), listenFinishedCallback func()) error {
 	return listenTCPAndAccept(ctx, addr, func(ln net.Listener) error {
+		if listenFinishedCallback != nil {
+			defer listenFinishedCallback()
+		}
 		if listenSuccessCallback != nil {
 			listenSuccessCallback(ln)
 		}
-		return acceptNetConn(ln, func(conn net.Conn) {
-			connHandler(conn.(*net.TCPConn))
-		})
-	}, listenFinishedCallback)
+		return acceptNetConn(ln, connHandler)
+	})
 }
 
 func ListenUnencryptedHTTPAndServe(ctx context.Context, addr string, httpHandler http.Handler) error {
 	return listenTCPAndAccept(ctx, addr, func(ln net.Listener) error {
-		server := newUnencryptedHTTPServer(ctx, httpHandler)
-		defer func() {
-			_ = server.Close()
-		}()
-		return server.Serve(ln)
-	}, nil)
+		return ServeUnencryptedHTTP(ctx, ln, httpHandler)
+	})
 }
 
 // ServeUnencryptedHTTP serves the connections accepted from ln with
@@ -96,11 +84,8 @@ func ServeUnencryptedHTTP(ctx context.Context, ln net.Listener, httpHandler http
 func ListenTLSAndAccept(ctx context.Context, addr string, tlsConfig *tls.Config,
 	connHandler func(conn *tls.Conn)) error {
 	return listenTCPAndAccept(ctx, addr, func(ln net.Listener) error {
-		tlsLn := tls.NewListener(ln, tlsConfig)
-		return acceptNetConn(tlsLn, func(conn net.Conn) {
-			connHandler(conn.(*tls.Conn))
-		})
-	}, nil)
+		return acceptNetConn(tls.NewListener(ln, tlsConfig), connHandler)
+	})
 }
 
 func ListenTLSAndServe(ctx context.Context, addr string, tlsConfig *tls.Config, server *http.Server) error {
@@ -109,43 +94,28 @@ func ListenTLSAndServe(ctx context.Context, addr string, tlsConfig *tls.Config, 
 			_ = server.Close()
 		}()
 		return server.Serve(tls.NewListener(ln, tlsConfig))
-	}, nil)
+	})
 }
 
 func ListenQUICEarlyAndServe(ctx context.Context, addr string, tlsConf *tls.Config,
 	statelessResetKey *quic.StatelessResetKey, connHandler func(quicConn *quic.Conn)) error {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	// https://quic-go.net/docs/quic/server/
-	// Closing the listener associated with Transport doesn't close QUIC
-	// connections accepted from this listener, so call
-	// quicServerCloser.Close() to close them.
 	conn, err := listenConfig.ListenPacket(ctx, "udp", addr)
 	if err != nil {
 		return errors.WithStack(err)
 	}
 
-	// Transport.Close doesn't close a packet connection it didn't create, so we
-	// close conn ourselves to release the UDP port.
 	tr := &quic.Transport{Conn: conn, StatelessResetKey: statelessResetKey}
+	closer := &quicServerCloser{conn, tr}
+	defer func() { _ = closer.Close() }()
 	// https://quic-go.net/docs/quic/server/#0-rtt
 	ln, err := tr.ListenEarly(tlsConf, newQUICConfig())
 	if err != nil {
-		_ = tr.Close()
-		_ = conn.Close()
 		return errors.WithStack(err)
 	}
-	closer := &quicServerCloser{conn, tr, ln}
-	go func() {
-		<-ctx.Done()
-		_ = closer.Close()
-	}()
 	// Register the closer rather than ln, so StopAllServerListeners returns
 	// only after the UDP port is released.
-	addServerListener(closer)
-	defer func() {
-		removeServerListener(closer)
-	}()
+	serverListener.Store(closer, struct{}{})
+	defer serverListener.Delete(closer)
 
 	for {
 		conn, err := ln.Accept(ctx)
@@ -160,14 +130,15 @@ func ListenQUICEarlyAndServe(ctx context.Context, addr string, tlsConf *tls.Conf
 	}
 }
 
+// quicServerCloser shuts down a QUIC server. Closing tr closes its listener and
+// abruptly terminates every connection it accepted, without sending
+// CONNECTION_CLOSE to the peers. Closing conn releases the UDP port.
 type quicServerCloser struct {
 	conn net.PacketConn
 	tr   *quic.Transport
-	ln   *quic.EarlyListener
 }
 
 func (c *quicServerCloser) Close() error {
-	_ = c.ln.Close()
 	_ = c.tr.Close()
 	return c.conn.Close()
 }
@@ -179,22 +150,16 @@ func StopAllServerListeners() {
 	})
 }
 
-func addServerListener(listenerCloser io.Closer) {
-	serverListener.Store(listenerCloser, struct{}{})
-}
-
-func removeServerListener(listenerCloser io.Closer) {
-	serverListener.Delete(listenerCloser)
-}
-
-func acceptNetConn(ln net.Listener, connHandler func(conn net.Conn)) error {
+// acceptNetConn hands each connection accepted from ln to connHandler in a new
+// goroutine. C is the connection type ln returns, such as *net.TCPConn.
+func acceptNetConn[C net.Conn](ln net.Listener, connHandler func(conn C)) error {
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
 			return errors.WithStack(err)
 		}
 
-		go connHandler(conn)
+		go connHandler(conn.(C))
 	}
 }
 

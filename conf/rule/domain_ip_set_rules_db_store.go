@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"net/netip"
 	"os"
+	"slices"
 
 	"github.com/floating-cat/heteroglossia/util/errors"
 	_ "modernc.org/sqlite"
@@ -33,32 +34,44 @@ where ip_set_tags.name = ?
 `
 )
 
+// DomainIPSetRulesQueryStore opens the rules database on the first query, so
+// rules that don't use the database don't need the file to exist.
 type DomainIPSetRulesQueryStore struct {
-	db *sql.DB
+	ruleDBFilePath string
+	db             *sql.DB
 }
 
-func NewDomainIPSetRulesQueryStore(ruleDBFilePath string) (*DomainIPSetRulesQueryStore, error) {
-	// sql.Open doesn't check file existence, so we check it manually
-	_, err := os.Stat(ruleDBFilePath)
-	if err != nil {
-		return nil, errors.WithStack(err)
-	}
-
-	db, err := sql.Open("sqlite", ruleDBFilePath)
-	if err != nil {
-		return nil, errors.WithStack(err)
-	}
-	return &DomainIPSetRulesQueryStore{db}, nil
+func NewDomainIPSetRulesQueryStore(ruleDBFilePath string) *DomainIPSetRulesQueryStore {
+	return &DomainIPSetRulesQueryStore{ruleDBFilePath: ruleDBFilePath}
 }
 
 func (store *DomainIPSetRulesQueryStore) Close() {
-	_ = store.db.Close()
+	if store.db != nil {
+		_ = store.db.Close()
+	}
+}
+
+func (store *DomainIPSetRulesQueryStore) query(query string, tag string) (*sql.Rows, error) {
+	if store.db == nil {
+		// sql.Open doesn't check file existence, so we check it manually
+		_, err := os.Stat(store.ruleDBFilePath)
+		if err != nil {
+			return nil, errors.WithStack(err)
+		}
+
+		db, err := sql.Open("sqlite", store.ruleDBFilePath)
+		if err != nil {
+			return nil, errors.WithStack(err)
+		}
+		store.db = db
+	}
+	return errors.WithStack2(store.db.Query(query, tag))
 }
 
 func (store *DomainIPSetRulesQueryStore) queryDomainRulesByTag(tag string, consumer func(domainType domainType, domain string) error) error {
-	rows, err := store.db.Query(domainRulesSqlQueryTemplate, tag)
+	rows, err := store.query(domainRulesSqlQueryTemplate, tag)
 	if err != nil {
-		return errors.WithStack(err)
+		return err
 	}
 	defer func() {
 		_ = rows.Close()
@@ -98,9 +111,9 @@ func (store *DomainIPSetRulesQueryStore) queryDomainRulesByTag(tag string, consu
 }
 
 func (store *DomainIPSetRulesQueryStore) queryIPSetRulesByTag(tag string, consumer func(ip netip.Addr, bits int) error) error {
-	rows, err := store.db.Query(ipSetRulesSqlQueryTemplate, tag)
+	rows, err := store.query(ipSetRulesSqlQueryTemplate, tag)
 	if err != nil {
-		return errors.WithStack(err)
+		return err
 	}
 	defer func() {
 		_ = rows.Close()
@@ -117,13 +130,8 @@ func (store *DomainIPSetRulesQueryStore) queryIPSetRulesByTag(tag string, consum
 		atLeastOneRow = true
 
 		switch cidrTypeID {
-		case 0:
-			err := consumeCIDRsBytes(cidrs, true, tag, consumer)
-			if err != nil {
-				return err
-			}
-		case 1:
-			err := consumeCIDRsBytes(cidrs, false, tag, consumer)
+		case 0, 1:
+			err := consumeCIDRsBytes(cidrs, cidrTypeID == 0, tag, consumer)
 			if err != nil {
 				return err
 			}
@@ -159,14 +167,12 @@ func consumeCIDRsBytes(cidrsBytes []byte, ipv4 bool, tag string, consume func(ip
 			ipNumber, len(cidrsBytes), tag)
 	}
 
-	for i := 0; i < len(cidrsBytes); i += cidrSize {
-		ip, ok := netip.AddrFromSlice(cidrsBytes[i : i+cidrSize-1])
-		if !ok {
-			return errors.Newf("invalid IP address size %v in the CIDR %v", cidrSize-1, cidrSize)
-		}
-
-		bits := int(cidrsBytes[i+cidrSize-1])
-		err := consume(ip, bits)
+	// Each CIDR is an IP address followed by a byte for the prefix bits.
+	for cidr := range slices.Chunk(cidrsBytes, cidrSize) {
+		// The length check above makes every address 4 or 16 bytes long, so
+		// AddrFromSlice can't fail.
+		ip, _ := netip.AddrFromSlice(cidr[:cidrSize-1])
+		err := consume(ip, int(cidr[cidrSize-1]))
 		if err != nil {
 			return err
 		}
