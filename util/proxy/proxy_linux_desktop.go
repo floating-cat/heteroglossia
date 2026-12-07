@@ -11,7 +11,7 @@ import (
 	"github.com/floating-cat/heteroglossia/util/strutil"
 )
 
-func SetSystemProxy(host string, port uint16, userPassword *transport.UserPassword) (unsetProxy func()) {
+func setLinuxSystemProxy(host string, port uint16, userPassword *transport.UserPassword) (unsetProxy func()) {
 	gnomeHost, portStr := gvariantString(host), strutil.Uint16ToA(port)
 	err := runAll(
 		gnomeProxySettingCmd("org.gnome.system.proxy.http", "host", gnomeHost),
@@ -45,10 +45,10 @@ func SetSystemProxy(host string, port uint16, userPassword *transport.UserPasswo
 	if err != nil {
 		log.WarnWithError("fail to set the KDE Plasma 6's system proxy", err)
 	}
-	return unsetSystemProxy
+	return unsetLinuxSystemProxy
 }
 
-func unsetSystemProxy() {
+func unsetLinuxSystemProxy() {
 	log.Info("unsetting the system proxy")
 	err := runAll(
 		gnomeProxySettingCmd("org.gnome.system.proxy", "mode", "'none'"),

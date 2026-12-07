@@ -9,8 +9,8 @@ import (
 	"github.com/floating-cat/heteroglossia/util/strutil"
 )
 
-// SetSystemProxy does not work if 'System Settings -> VPN' is enabled on macOS.
-func SetSystemProxy(host string, port uint16, userPassword *transport.UserPassword) (unsetProxy func()) {
+// setMacOSSystemProxy does not work if 'System Settings -> VPN' is enabled.
+func setMacOSSystemProxy(host string, port uint16, userPassword *transport.UserPassword) (unsetProxy func()) {
 	serviceName, err := currentNetworkServiceName()
 	if err != nil {
 		log.WarnWithError("unable to get the current network info to set the macOS's system proxy", err)
@@ -35,11 +35,11 @@ func SetSystemProxy(host string, port uint16, userPassword *transport.UserPasswo
 		log.WarnWithError("fail to set the macOS's system proxy", err)
 	}
 	return func() {
-		unsetSystemProxy(serviceName, host, !userPassword.IsEmpty())
+		unsetMacOSSystemProxy(serviceName, host, !userPassword.IsEmpty())
 	}
 }
 
-func unsetSystemProxy(serviceName, proxyHost string, hasAuthInfo bool) {
+func unsetMacOSSystemProxy(serviceName, proxyHost string, hasAuthInfo bool) {
 	log.Info("unsetting the system proxy")
 	// Run each command, so that one failure does not leave a proxy enabled.
 	err := runEach(
@@ -71,7 +71,7 @@ func currentNetworkServiceName() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	primaryServiceIDRegex := regexp.MustCompile("PrimaryService\\s*:\\s*(.+)")
+	primaryServiceIDRegex := regexp.MustCompile(`PrimaryService\s*:\s*(.+)`)
 	match := primaryServiceIDRegex.FindStringSubmatch(interfaceOutput)
 	if len(match) <= 0 {
 		return "", errors.New("fail to find the primary service")
@@ -82,7 +82,7 @@ func currentNetworkServiceName() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	serviceNameRegex := regexp.MustCompile("UserDefinedName\\s*:\\s*(.+)")
+	serviceNameRegex := regexp.MustCompile(`UserDefinedName\s*:\s*(.+)`)
 	match = serviceNameRegex.FindStringSubmatch(serviceNameOutput)
 	if len(match) <= 0 {
 		return "", errors.Newf("fail to find the service name corresponding to primary service ID '%v'", primaryServiceID)
