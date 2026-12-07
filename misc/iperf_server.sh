@@ -1,3 +1,5 @@
 #!/bin/bash
 
-iperf -s 127.0.0.1
+set -e
+
+iperf -s -B 127.0.0.1
