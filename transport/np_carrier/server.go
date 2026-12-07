@@ -115,7 +115,16 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 		tcpStringAddr{netutil.JoinHostPort(s.host, s.port)}, tcpStringAddr{r.RemoteAddr},
 	)}
 	err = transport.ForwardTCP(r.Context(), targetAddr, conn, s.targetClient)
-	if err != nil && !errors.IsIoEOF(err) {
+	// A client can end the stream in two ways. It can half-close the stream.
+	// Then the read of r.Body returns io.EOF. Or it can reset the stream with
+	// RST_STREAM. Then the read of r.Body returns a stream error. A reset is
+	// also a normal close. For example, the HTTP proxy inbound closes its
+	// target connection after the last response, and does not half-close it.
+	// The type of the stream error is internal to net/http, so the code cannot
+	// identify it. But when the HTTP/2 server gets RST_STREAM, it cancels the
+	// request context before it closes r.Body. Thus, a done context shows that
+	// the client reset the stream.
+	if err != nil && !errors.IsIoEOF(err) && r.Context().Err() == nil {
 		log.InfoWithError("fail to forward the connection", err)
 	}
 }
