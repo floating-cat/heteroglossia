@@ -25,8 +25,8 @@ type client struct {
 	transport          *http.Transport
 
 	// NaiveProxy multiplexes each CONNECT tunnel over a single HTTP/2
-	// connection, so getConn builds clientConn once. Then it uses clientConn
-	// again until clientConn cannot take new requests.
+	// connection, so getConn builds clientConn once. Then it reuses clientConn
+	// until clientConn cannot take new requests.
 	clientConn      *clientConn
 	clientConnMutex sync.Mutex
 	// pendingDial is the dial for a new clientConn. It is nil when no dial is
@@ -41,7 +41,7 @@ type clientConn struct {
 	localAddr  net.Addr
 	remoteAddr net.Addr
 	// used reports whether getConn reserved a request slot on this connection
-	// at least one time. It does not change back to false. The clientConnMutex
+	// at least once. It does not change back to false. The clientConnMutex
 	// of the client protects it.
 	used bool
 	// padding reports whether the latest CONNECT response from the server
@@ -146,7 +146,6 @@ func (c *clientConn) fastOpen(req *http.Request, host string, pipeWriter *io.Pip
 	return newConn(body, pipeWriter, true, closeFunc, pipeWriter.Close, c.localAddr, c.remoteAddr)
 }
 
-// connect sends the CONNECT request and waits for its response.
 func (c *clientConn) connect(req *http.Request, host string) (io.ReadCloser, bool, error) {
 	resp, err := c.clientConn.RoundTrip(req)
 	if err != nil {
@@ -248,8 +247,6 @@ func (c *client) reserveOrDial(ctx context.Context, dialed *clientConn) (*client
 	return nil, c.pendingDial, nil
 }
 
-// dial dials a new connection to the NaiveProxy server for getConn. Then it
-// gives the result to pendingDial.
 func (c *client) dial(ctx context.Context, pendingDial *netutil.PendingDial[*clientConn]) {
 	conn, err := c.newClientConn(ctx)
 	c.clientConnMutex.Lock()

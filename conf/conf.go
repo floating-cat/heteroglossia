@@ -33,6 +33,8 @@ type HTTPSOCKS struct {
 }
 
 func (httpSOCKS *HTTPSOCKS) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	// The alias type has no UnmarshalJSONFrom method, so UnmarshalDecode does
+	// not call this method again.
 	// https://stackoverflow.com/a/41102996
 	type HTTPSOCKSAlias HTTPSOCKS
 	httpSOCKSAlias := (*HTTPSOCKSAlias)(httpSOCKS)

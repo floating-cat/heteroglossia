@@ -10,8 +10,9 @@ import (
 )
 
 var (
-	// Linux uses 7200sec for tcp_keepalive_time, 75sec for tcp_keepalive_intvl,
-	// but we use much shorter times.
+	// Linux uses 7200 seconds for tcp_keepalive_time and 75 seconds for
+	// tcp_keepalive_intvl. This app uses much shorter times, so that it finds
+	// dead connections sooner.
 	// https://github.com/golang/go/issues/62254
 	// https://www.kernel.org/doc/Documentation/networking/ip-sysctl.txt
 
@@ -39,11 +40,11 @@ var (
 	quicMaxIdleTimeout = 60 * time.Second
 
 	// FirstWriteDelay is how long a carrier client waits for an initial
-	// payload before sending the auth info alone. In server-speaks-first
-	// protocols like MySQL and SMTP, clients read first and send nothing right
-	// away. If there is no write after this delay, the client would wait for
-	// the server while the carrier server waits for the client's first
-	// request, causing both to wait forever.
+	// payload before it sends the auth info alone. In server-speaks-first
+	// protocols such as MySQL and SMTP, clients read first and do not send data
+	// immediately. Without this delay, the client would wait for the server,
+	// and the carrier server would wait for the first request of the client.
+	// Then both would wait forever.
 	FirstWriteDelay = 100 * time.Millisecond
 )
 
@@ -94,7 +95,7 @@ func NewHTTPTransport() *http.Transport {
 	}
 }
 
-// newQUICConfig can't be reused
+// Each caller must use a new config from newQUICConfig. Do not reuse a config.
 func newQUICConfig() *quic.Config {
 	return &quic.Config{
 		HandshakeIdleTimeout:           dialerTimeout,

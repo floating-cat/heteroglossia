@@ -58,7 +58,6 @@ func NewClient(routing *conf.Routing, outbounds map[string]*conf.ProxyNode,
 }
 
 func (c *client) DialTCP(ctx context.Context, addr *transport.SocketAddr) (net.Conn, error) {
-	// Use the direct policy if no routing is configured.
 	policy := conf.DirectPolicy
 	if c.routing != nil {
 		policy = c.match(addr)

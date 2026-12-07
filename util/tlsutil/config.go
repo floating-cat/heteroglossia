@@ -133,8 +133,6 @@ func ServerConfig(host string, tlsCertKeyPair *conf.TLSCertKeyPair, http3 bool) 
 	return tlsServerConfigMap[tlsServerConfigKey{host, http3}], nil
 }
 
-// nextProtos returns a new slice of the ALPN protocols for HTTP/3, or for
-// HTTP/2 with an HTTP/1.1 fallback.
 func nextProtos(http3 bool) []string {
 	if http3 {
 		return []string{"h3"}

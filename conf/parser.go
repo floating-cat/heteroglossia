@@ -216,7 +216,6 @@ func validate(config *Config) error {
 	var miscValidator = govy.New(
 		govy.For(func(m Misc) uint16 { return m.ProfilingPort }).
 			WithName("profiling-port").
-			// Validate profiling-port only if profiling is enabled.
 			When(func(m Misc) bool { return m.Profiling }).
 			Rules(portRule),
 	)

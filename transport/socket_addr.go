@@ -59,15 +59,14 @@ func NewSocketAddrByDomain(domain string, port uint16) (*SocketAddr, error) {
 	return addr, nil
 }
 
-// Host examples:
+// ParseSocketAddr accepts hosts such as:
 //
-// 127.0.0.1
-// 127.0.0.1:80
-// [::1]
-// [::1]:80
-// example.com
-// example.com:80
-
+//	127.0.0.1
+//	127.0.0.1:80
+//	[::1]
+//	[::1]:80
+//	example.com
+//	example.com:80
 func ParseSocketAddr(host string, requirePort bool, defaultPort uint16) (*SocketAddr, error) {
 	if len(host) == 0 || strings.HasPrefix(host, ":") {
 		return nil, errors.New("empty host")

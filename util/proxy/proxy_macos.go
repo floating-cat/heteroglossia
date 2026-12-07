@@ -59,7 +59,7 @@ func unsetMacOSSystemProxy(serviceName, proxyHost string, hasAuthInfo bool) {
 }
 
 func unsetAuthInfo(proxyHost string) {
-	// Delete the authentication info three times, one time each for the HTTP,
+	// Delete the authentication info three times, once for each of the HTTP,
 	// HTTPS, and SOCKS proxies.
 	// https://apple.stackexchange.com/a/351729
 	unsetCmd := []string{"security", "delete-internet-password", "-s", proxyHost}

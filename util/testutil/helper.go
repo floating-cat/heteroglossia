@@ -20,8 +20,7 @@ import (
 )
 
 const (
-	Timeout = 5 * time.Second
-	// serverStartupDelay is the time to wait for a server to start.
+	Timeout            = 5 * time.Second
 	serverStartupDelay = 10 * time.Millisecond
 )
 
@@ -122,8 +121,6 @@ func StartTCPServerAndServe(t *testing.T, serve ServeFunc) *transport.SocketAddr
 	return socketAddr
 }
 
-// requestThroughProxy sends a GET request to httpServer through proxyURL, and
-// returns the response.
 func requestThroughProxy(proxyURL *url.URL, httpServer *httptest.Server) (*http.Response, error) {
 	tr := netutil.NewHTTPTransport()
 	tr.Proxy = http.ProxyURL(proxyURL)
@@ -167,7 +164,7 @@ func freeTCPPorts(t *testing.T, n int) []uint16 {
 		ln, err := net.Listen("tcp", ":0")
 		must.NoError(t, err)
 		// Close the listeners only after the loop selects all the ports, so
-		// that the OS is unlikely to assign the same port two times.
+		// that the OS is unlikely to assign the same port twice.
 		//goland:noinspection GoDeferInLoop
 		defer func(ln net.Listener) {
 			_ = ln.Close()

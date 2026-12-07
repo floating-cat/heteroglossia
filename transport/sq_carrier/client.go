@@ -26,7 +26,7 @@ type client struct {
 	// quicConn caches the shared QUIC connection. SunnyQUIC multiplexes each
 	// TCP proxy request as a separate stream over a single authenticated
 	// connection. getQUICConn dials this connection only when a request needs
-	// it, and then uses it again.
+	// it, and then reuses it.
 	quicConn      *quic.Conn
 	quicConnMutex sync.Mutex
 	// pendingDial is the dial for a new quicConn. It is nil when no dial is in
@@ -107,8 +107,6 @@ func (c *client) getQUICConn(ctx context.Context) (*quic.Conn, error) {
 	return pendingDial.Wait(ctx)
 }
 
-// dial dials a new QUIC connection for getQUICConn. Then it gives the result to
-// pendingDial.
 func (c *client) dial(ctx context.Context, pendingDial *netutil.PendingDial[*quic.Conn]) {
 	conn, err := c.newQUICConn(ctx)
 	c.quicConnMutex.Lock()

@@ -118,8 +118,8 @@ func (matcher *Matcher) SetupRulesData(rulesQueryStore *DomainIPSetRulesQuerySto
 					}
 					matcher.domainFullAndSuffixMatcher.addDomainSuffixRule(domain)
 				case domainKeyword:
-					// MatchDomain lowercases the domain before it matches the
-					// domain.
+					// MatchDomain lowercases its input, so store the
+					// keywords in lowercase too.
 					domainKeywords = append(domainKeywords, strings.ToLower(domain))
 				case domainRegex:
 					regex, err := compileDomainRegex(domain)
@@ -200,8 +200,8 @@ func validateDomainRule(domain string) error {
 	return nil
 }
 
-// compileDomainRegex compiles pattern into a case-insensitive regex for
-// domains.
+// compileDomainRegex compiles pattern into a case-insensitive regex, because
+// domains are case-insensitive.
 func compileDomainRegex(pattern string) (*regexp.Regexp, error) {
 	regex, err := regexp.Compile("(?i)" + pattern)
 	if err != nil {

@@ -30,8 +30,6 @@ const (
 	paddingHeaderFillChar = 'X'
 )
 
-// paddingHeaderRandChars is the set of ASCII characters for the random prefix
-// of the "Padding" header.
 var paddingHeaderRandChars = []byte(`!"#$&'()*+,;<>?@`)
 
 // generatePaddingHeader builds a random "Padding" header value that

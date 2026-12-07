@@ -45,7 +45,7 @@ func TestServerSpeaksFirst(t *testing.T, newClient NewClientFunc, newServer NewS
 	client, err := newClient(toProxyNode(hg))
 	must.NoError(t, err)
 
-	// Dial two times, because some clients make later connections in a
+	// Dial twice, because some clients make later connections in a
 	// different way. For example, the np_carrier client uses "Fast Open" after
 	// it knows that the server supports padding.
 	for range 2 {

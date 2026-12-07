@@ -102,7 +102,8 @@ func (s *Server) Serve(ctx context.Context, conn net.Conn) error {
 // changes.
 func (s *Server) relay(ctx context.Context, clientConn net.Conn, clientConnBufReader *bufio.Reader,
 	req *http.Request, targetAddr *transport.SocketAddr) error {
-	// relay resets this reader to read from each dialed connection.
+	// The reader starts with no source, because relay resets it for each
+	// dialed connection.
 	targetBufReader := ioutil.GetBufioReader(nil)
 	defer ioutil.PutBufioReader(targetBufReader)
 	var targetConn net.Conn
@@ -181,8 +182,6 @@ func removeHopByHopHeaders(header http.Header) {
 	header.Del("Upgrade")
 }
 
-// dialErrStatusCode returns the status code for err, which is an error from a
-// dial to the target.
 func dialErrStatusCode(err error) int {
 	if errors.Is(err, reject.ErrRejected) {
 		return http.StatusForbidden
