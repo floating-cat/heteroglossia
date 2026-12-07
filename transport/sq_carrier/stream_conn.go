@@ -31,7 +31,7 @@ func (c *streamConn) CloseWrite() error {
 // side. This gives streamConn the close semantics of net.Conn, and it unblocks
 // each Read that is in progress.
 func (c *streamConn) Close() error {
-	c.Stream.CancelRead(streamConnCloseErrCode)
+	c.CancelRead(streamConnCloseErrCode)
 	return c.Stream.Close()
 }
 

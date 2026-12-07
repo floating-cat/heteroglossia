@@ -286,7 +286,7 @@ func (c *conn) readClientFirstPayload() (err error) {
 			// set 'SO_LINGER' to true with a zero timeout, then close the
 			// socket.
 			// https://github.com/Shadowsocks-NET/shadowsocks-specs/blob/main/2022-1-shadowsocks-2022-edition.md#313-detection-prevention
-			lingerErr := c.TCPConn.SetLinger(0)
+			lingerErr := c.SetLinger(0)
 			if lingerErr != nil {
 				log.WarnWithError("fail to set SO_LINGER", lingerErr)
 			}
