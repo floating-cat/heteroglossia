@@ -26,8 +26,8 @@ type NewServerFunc func(hg *conf.Hg, targetClient transport.Client, fallbackHTTP
 
 func TestClientServerConnection(t *testing.T, newClient NewClientFunc, newServer NewServerFunc) {
 	t.Helper()
-	hg := startTestServer(t, newServer)
-	client, err := newClient(toProxyNode(hg))
+	hg := StartServer(t, newServer)
+	client, err := newClient(ToProxyNode(hg))
 	must.NoError(t, err)
 
 	targetServer := startHTTPServer()
@@ -41,8 +41,8 @@ func TestClientServerConnection(t *testing.T, newClient NewClientFunc, newServer
 // need this.
 func TestServerSpeaksFirst(t *testing.T, newClient NewClientFunc, newServer NewServerFunc) {
 	t.Helper()
-	hg := startTestServer(t, newServer)
-	client, err := newClient(toProxyNode(hg))
+	hg := StartServer(t, newServer)
+	client, err := newClient(ToProxyNode(hg))
 	must.NoError(t, err)
 
 	// Dial twice, because some clients make later connections in a
@@ -56,7 +56,7 @@ func TestServerSpeaksFirst(t *testing.T, newClient NewClientFunc, newServer NewS
 		defer func(conn net.Conn) {
 			_ = conn.Close()
 		}(conn)
-		must.EqOp(t, greeting, string(readAll(t, conn)))
+		must.EqOp(t, greeting, string(readAllWithTimeout(t, conn)))
 	}
 }
 
@@ -65,8 +65,8 @@ func TestServerSpeaksFirst(t *testing.T, newClient NewClientFunc, newServer NewS
 // the client already sent the first request without a payload.
 func TestClientWritesAfterFirstWriteDelay(t *testing.T, newClient NewClientFunc, newServer NewServerFunc) {
 	t.Helper()
-	hg := startTestServer(t, newServer)
-	client, err := newClient(toProxyNode(hg))
+	hg := StartServer(t, newServer)
+	client, err := newClient(ToProxyNode(hg))
 	must.NoError(t, err)
 
 	targetAddr := startTCPEchoServer(t)
@@ -89,33 +89,9 @@ func TestClientWritesAfterFirstWriteDelay(t *testing.T, newClient NewClientFunc,
 		}
 		writeErr <- err
 	}()
-	received := readAll(t, conn)
+	received := readAllWithTimeout(t, conn)
 	must.NoError(t, <-writeErr)
 	must.True(t, bytes.Equal(payload, received))
-}
-
-// readAll reads conn until EOF, and fails the test if that takes longer than
-// Timeout.
-func readAll(t *testing.T, conn net.Conn) []byte {
-	t.Helper()
-	type result struct {
-		bs  []byte
-		err error
-	}
-	received := make(chan result, 1)
-	go func() {
-		bs, err := io.ReadAll(conn)
-		received <- result{bs, err}
-	}()
-
-	select {
-	case r := <-received:
-		must.NoError(t, r.err)
-		return r.bs
-	case <-time.After(Timeout):
-		t.Fatal("timed out waiting for the data")
-		return nil
-	}
 }
 
 // TestServerServesFallbackWithWrongProtocol checks that the server serves the
@@ -123,7 +99,7 @@ func readAll(t *testing.T, conn net.Conn) []byte {
 // like a normal HTTPS server.
 func TestServerServesFallbackWithWrongProtocol(t *testing.T, newServer NewServerFunc) {
 	t.Helper()
-	hg := startTestServer(t, newServer)
+	hg := StartServer(t, newServer)
 	addr := "https://" + netutil.JoinHostPort(hg.Host, hg.TLSPort)
 
 	tlsConfig, err := tlsutil.NewClientConfig(hg.Host, hg.TLSCertKeyPair.CertFile, false, false)
@@ -140,7 +116,7 @@ func TestServerServesFallbackWithWrongProtocol(t *testing.T, newServer NewServer
 // the server look like a normal HTTPS server.
 func TestServerRejectsPlainHTTP(t *testing.T, newServer NewServerFunc) {
 	t.Helper()
-	hg := startTestServer(t, newServer)
+	hg := StartServer(t, newServer)
 	addr := "http://" + netutil.JoinHostPort(hg.Host, hg.TLSPort)
 
 	resp := testRequest(t, netutil.NewHTTPClient(netutil.NewHTTPTransport()), addr)

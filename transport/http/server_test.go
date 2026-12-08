@@ -16,6 +16,7 @@ import (
 	"github.com/floating-cat/heteroglossia/transport/reject"
 	"github.com/floating-cat/heteroglossia/util/netutil"
 	"github.com/floating-cat/heteroglossia/util/testutil"
+	"github.com/floating-cat/heteroglossia/util/testutil/testconst"
 	"github.com/shoenig/test/must"
 )
 
@@ -40,7 +41,7 @@ func TestHTTPServerSendsEachRequestToItsHost(t *testing.T) {
 	defer func() {
 		_ = conn.Close()
 	}()
-	must.NoError(t, conn.SetDeadline(time.Now().Add(testutil.Timeout)))
+	must.NoError(t, conn.SetDeadline(time.Now().Add(testconst.OperationTimeout)))
 
 	connReader := bufio.NewReader(conn)
 	for _, name := range []string{"A", "B", "A"} {
@@ -69,7 +70,7 @@ func TestHTTPServerRelaysPipelinedRequests(t *testing.T) {
 	defer func() {
 		_ = conn.Close()
 	}()
-	must.NoError(t, conn.SetDeadline(time.Now().Add(testutil.Timeout)))
+	must.NoError(t, conn.SetDeadline(time.Now().Add(testconst.OperationTimeout)))
 
 	paths := []string{"/a", "/b", "/c"}
 	for _, path := range paths {
@@ -141,7 +142,7 @@ func newProxyClient(proxyAddr string) *http.Client {
 	proxyURL := &url.URL{Scheme: "http", Host: proxyAddr}
 	return &http.Client{
 		Transport: &http.Transport{Proxy: http.ProxyURL(proxyURL)},
-		Timeout:   testutil.Timeout,
+		Timeout:   testconst.OperationTimeout,
 	}
 }
 

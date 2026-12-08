@@ -59,8 +59,12 @@ func main() {
 		}()
 	}
 
-	routerClient := router.NewClient(config.Routing, config.Outbounds,
+	routerClient, err := router.NewClient(config.Routing, config.Outbounds,
 		ruleDBFilePath, config.Misc.RulesFileAutoUpdate, config.Misc.TLSKeyLog)
+	if err != nil {
+		errors.PrintNoStack(err)
+		osutil.Exit(1)
+	}
 	hg := config.Inbounds.Hg
 	if hg != nil {
 		if hg.TCPPort != nil {

@@ -16,28 +16,29 @@ import (
 	"github.com/floating-cat/heteroglossia/transport/fallback_http"
 	"github.com/floating-cat/heteroglossia/util/errors"
 	"github.com/floating-cat/heteroglossia/util/netutil"
+	"github.com/floating-cat/heteroglossia/util/testutil/testconst"
 	"github.com/shoenig/test/must"
 )
 
-const (
-	Timeout            = 5 * time.Second
-	serverStartupDelay = 10 * time.Millisecond
-)
+const serverStartupDelay = 10 * time.Millisecond
 
-func startTestServer(t *testing.T, newServer NewServerFunc) *conf.Hg {
+// StartServer starts the server that newServer creates, with the example
+// server config and free ports. It returns the config of the server. The
+// server sends the proxy requests to their targets directly.
+func StartServer(t *testing.T, newServer NewServerFunc) *conf.Hg {
 	t.Helper()
-	serverConf, err := conf.Parse("../../server_example.conf.json", "../../domain-ip-set-rules-sample.db")
-	must.NoError(t, err)
-	hg := serverConf.Inbounds.Hg
-	must.NotNil(t, hg)
+	hg := newServerExampleHg(t)
 	useFreePorts(t, hg)
 
 	ctx, cancel := context.WithCancel(t.Context())
 	fallbackHTTPServer := fallback_http.NewServer(ctx, hg)
+	// Call newServer in the test goroutine, not in the server goroutine. A
+	// newServer can keep the server that it creates for the test. Thus, the
+	// test can read that server after StartServer returns, without a data
+	// race.
+	server := newServer(hg, direct.Client, fallbackHTTPServer)
 	serverErr := make(chan error, 1)
 	go func() {
-		targetClient := direct.Client
-		server := newServer(hg, targetClient, fallbackHTTPServer)
 		serverErr <- server.ListenAndServe(ctx)
 	}()
 	time.Sleep(serverStartupDelay)
@@ -52,16 +53,16 @@ func startTestServer(t *testing.T, newServer NewServerFunc) *conf.Hg {
 	return hg
 }
 
-var noContentHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-	w.WriteHeader(http.StatusNoContent)
-})
-
-func startHTTPServer() *httptest.Server {
-	return httptest.NewServer(noContentHandler)
-}
-
-func startHTTPSServer() *httptest.Server {
-	return httptest.NewTLSServer(noContentHandler)
+// newServerExampleHg parses the example server config and returns its hg
+// inbound. Each call returns a new hg, so a test can change it. The ports are
+// the fixed ports of the example config.
+func newServerExampleHg(t *testing.T) *conf.Hg {
+	t.Helper()
+	serverConf, err := conf.Parse(testconst.ServerExampleConfFile, testconst.RuleSampleDBFile)
+	must.NoError(t, err)
+	hg := serverConf.Inbounds.Hg
+	must.NotNil(t, hg)
+	return hg
 }
 
 func startTCPStringServer(t *testing.T, s string) *transport.SocketAddr {
@@ -108,17 +109,24 @@ func StartTCPServerAndServe(t *testing.T, serve ServeFunc) *transport.SocketAddr
 	// the test goroutine checks its error.
 	t.Cleanup(func() {
 		_ = ln.Close()
-		select {
-		case err := <-serveErr:
-			must.NoError(t, err)
-		case <-time.After(Timeout):
-			t.Fatal("timed out waiting for the server to finish serving")
-		}
+		must.NoError(t, receiveWithTimeout(t, serveErr))
 	})
 
 	socketAddr, err := transport.ParseSocketAddr(ln.Addr().String(), true, 0)
 	must.NoError(t, err)
 	return socketAddr
+}
+
+var noContentHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNoContent)
+})
+
+func startHTTPServer() *httptest.Server {
+	return httptest.NewServer(noContentHandler)
+}
+
+func startHTTPSServer() *httptest.Server {
+	return httptest.NewTLSServer(noContentHandler)
 }
 
 func requestThroughProxy(proxyURL *url.URL, httpServer *httptest.Server) (*http.Response, error) {
@@ -184,7 +192,9 @@ func freeUDPPort(t *testing.T) uint16 {
 	return uint16(conn.LocalAddr().(*net.UDPAddr).Port)
 }
 
-func toProxyNode(hg *conf.Hg) *conf.ProxyNode {
+// ToProxyNode returns the outbound config that a client uses to connect to the
+// server of hg.
+func ToProxyNode(hg *conf.Hg) *conf.ProxyNode {
 	return &conf.ProxyNode{
 		Host:              hg.Host,
 		Password:          hg.Password,
@@ -192,5 +202,47 @@ func toProxyNode(hg *conf.Hg) *conf.ProxyNode {
 		TLSPort:           hg.TLSPort,
 		TLSCustomCertFile: hg.TLSCertKeyPair.CertFile,
 		QUICPort:          hg.QUICPort,
+	}
+}
+
+// CallWithTimeout calls f in a new goroutine and returns its results. It fails
+// the test if f takes longer than testconst.OperationTimeout.
+func CallWithTimeout[V any](t *testing.T, f func() (V, error)) (V, error) {
+	t.Helper()
+	type result struct {
+		v   V
+		err error
+	}
+	results := make(chan result, 1)
+	go func() {
+		v, err := f()
+		results <- result{v, err}
+	}()
+	r := receiveWithTimeout(t, results)
+	return r.v, r.err
+}
+
+// readAllWithTimeout reads conn until EOF, and fails the test if that takes
+// longer than testconst.OperationTimeout or if the read fails.
+func readAllWithTimeout(t *testing.T, conn net.Conn) []byte {
+	t.Helper()
+	bs, err := CallWithTimeout(t, func() ([]byte, error) {
+		return io.ReadAll(conn)
+	})
+	must.NoError(t, err)
+	return bs
+}
+
+// receiveWithTimeout returns the value from ch. It fails the test if no value
+// arrives within testconst.OperationTimeout.
+func receiveWithTimeout[V any](t *testing.T, ch <-chan V) V {
+	t.Helper()
+	select {
+	case v := <-ch:
+		return v
+	case <-time.After(testconst.OperationTimeout):
+		t.Fatalf("timed out after %v waiting for a value", testconst.OperationTimeout)
+		var zero V
+		return zero
 	}
 }

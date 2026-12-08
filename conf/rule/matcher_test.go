@@ -4,12 +4,13 @@ import (
 	"net/netip"
 	"testing"
 
+	"github.com/floating-cat/heteroglossia/util/testutil/testconst"
 	"github.com/shoenig/test/must"
 )
 
 func TestPrivateIPMatch(t *testing.T) {
 	matcher := newMatcher([]string{"ip-set-tag/private"})
-	store := NewDomainIPSetRulesQueryStore("../../domain-ip-set-rules-sample.db")
+	store := NewDomainIPSetRulesQueryStore(testconst.RuleSampleDBFile)
 	defer store.Close()
 	err := matcher.SetupRulesData(store)
 	must.NoError(t, err)

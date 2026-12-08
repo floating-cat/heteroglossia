@@ -6,16 +6,17 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/floating-cat/heteroglossia/util/testutil/testconst"
 	"github.com/shoenig/test/must"
 )
 
 func TestValidateClientConfig(t *testing.T) {
-	_, err := Parse("../client_example.conf.json", "../domain-ip-set-rules-sample.db")
+	_, err := Parse(testconst.ClientExampleConfFile, testconst.RuleSampleDBFile)
 	must.NoError(t, err)
 }
 
 func TestValidateServerConfig(t *testing.T) {
-	_, err := Parse("../server_example.conf.json", "../domain-ip-set-rules-sample.db")
+	_, err := Parse(testconst.ServerExampleConfFile, testconst.RuleSampleDBFile)
 	must.NoError(t, err)
 }
 
@@ -47,7 +48,7 @@ func TestRulesWithoutTagsDontNeedRulesDB(t *testing.T) {
 }
 
 func newTestConfig(outboundNames ...string) *Config {
-	outbounds := make(map[string]*ProxyNode)
+	outbounds := make(map[string]*ProxyNode, len(outboundNames))
 	for _, name := range outboundNames {
 		outbounds[name] = &ProxyNode{Host: "example.com", Password: &Password{},
 			TLSPort: defaultTLSPort, QUICPort: defaultQUICPort}

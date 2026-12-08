@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"sync"
+	"sync/atomic"
 
 	"github.com/floating-cat/heteroglossia/conf"
 	"github.com/floating-cat/heteroglossia/transport"
@@ -23,114 +23,57 @@ import (
 )
 
 type client struct {
-	routing        *conf.Routing
-	routingRWMutex sync.RWMutex
-	outbounds      map[string]*conf.ProxyNode
+	protocol string
+	// The updater replaces rules while DialTCP reads them.
+	rules          atomic.Pointer[conf.Rules]
+	final          string
 	ruleDBFilePath string
-	tlsKeyLog      bool
 
-	// carrierClients caches one carrier client for each outbound, so that the
-	// router builds a stateful transport only once, not on each DialTCP call.
-	// For example, SunnyQUIC is stateful: it multiplexes each request over one
-	// shared QUIC connection.
-	carrierClients      map[string]transport.Client
-	carrierClientsMutex sync.Mutex
-
-	httpClient *http.Client
+	carrierClients map[string]transport.Client
+	httpClient     *http.Client
 }
 
 var _ transport.Client = (*client)(nil)
 
+// NewClient builds one carrier client for each outbound before the first dial.
+// Thus, a stateful carrier such as SunnyQUIC shares its connection across
+// dials, and a bad outbound config stops this app at startup.
 func NewClient(routing *conf.Routing, outbounds map[string]*conf.ProxyNode,
-	ruleDBFilePath string, autoUpdateRuleFiles bool, tlsKeyLog bool) transport.Client {
-	router := &client{
-		routing:        routing,
-		outbounds:      outbounds,
-		ruleDBFilePath: ruleDBFilePath,
-		tlsKeyLog:      tlsKeyLog,
-		carrierClients: make(map[string]transport.Client),
+	ruleDBFilePath string, autoUpdateRuleFiles bool, tlsKeyLog bool) (transport.Client, error) {
+	carrierClients := make(map[string]transport.Client, len(outbounds))
+	if routing != nil {
+		for name, proxyNode := range outbounds {
+			carrierClient, err := newCarrierClient(routing.Transport.TCP, proxyNode, tlsKeyLog)
+			if err != nil {
+				return nil, errors.Newf("fail to create the client for 'outbounds.%v': %w", name, err)
+			}
+			carrierClients[name] = carrierClient
+		}
 	}
-	router.httpClient = transport.NewRoutedHTTPClient(router)
+	router := newClient(routing, ruleDBFilePath, carrierClients)
 	if autoUpdateRuleFiles {
 		go updater.StartUpdateCron(router.updateRouting)
 	}
-	return router
+	return router, nil
 }
 
-func (c *client) DialTCP(ctx context.Context, addr *transport.SocketAddr) (net.Conn, error) {
-	policy := conf.DirectPolicy
-	if c.routing != nil {
-		policy = c.match(addr)
-		if policy == conf.FinalPolicy || policy == "" {
-			policy = c.routing.Final
-		}
+// newClient lets tests give fake carrier clients. A nil routing sends each
+// dial directly.
+func newClient(routing *conf.Routing, ruleDBFilePath string, carrierClients map[string]transport.Client) *client {
+	c := &client{
+		final:          conf.DirectPolicy,
+		ruleDBFilePath: ruleDBFilePath,
+		carrierClients: carrierClients,
 	}
-
-	var nextClient transport.Client
-	switch policy {
-	case conf.DirectPolicy:
-		nextClient = direct.Client
-	case conf.RejectPolicy:
-		nextClient = reject.Client
-	default:
-		var err error
-		nextClient, err = c.getCarrierClient(policy)
-		if err != nil {
-			return nil, err
-		}
-		// The router reaches only outbounds over a transport. A policy can name
-		// an outbound only if routing is configured, so c.routing is not nil
-		// here.
-		policy = fmt.Sprintf("%v (over %v)", policy, c.routing.Transport.Protocol())
+	rules := conf.Rules{}
+	if routing != nil {
+		c.protocol = routing.Transport.Protocol()
+		rules = routing.Rules
+		c.final = routing.Final
 	}
-	log.Info("routing",
-		contextutil.SourceTag, ctx.Value(contextutil.SourceTag),
-		contextutil.InboundTag, ctx.Value(contextutil.InboundTag),
-		contextutil.AccessTag, addr.String(),
-		contextutil.PolicyTag, cmp.Or[any](ctx.Value(contextutil.PolicyTag), policy))
-	return nextClient.DialTCP(ctx, addr)
-}
-
-// match returns the policy of the first rule that matches addr, or "" if no
-// rule matches.
-func (c *client) match(addr *transport.SocketAddr) string {
-	c.routingRWMutex.RLock()
-	defer c.routingRWMutex.RUnlock()
-	switch addr.AddrType {
-	case transport.IPv4, transport.IPv6:
-		for _, rule := range c.routing.Rules {
-			if rule.Matcher.MatchIP(addr.IP) {
-				return rule.Policy
-			}
-		}
-	default:
-		for _, rule := range c.routing.Rules {
-			if rule.Matcher.MatchDomain(addr.Domain) {
-				return rule.Policy
-			}
-		}
-	}
-	return ""
-}
-
-// getCarrierClient returns the cached carrier client for the given outbound. If
-// the client is not in the cache, getCarrierClient builds it and caches it. The
-// global TCP transport type does not change after configuration, so a cached
-// client stays valid for the lifetime of the router.
-func (c *client) getCarrierClient(outboundName string) (transport.Client, error) {
-	c.carrierClientsMutex.Lock()
-	defer c.carrierClientsMutex.Unlock()
-	carrierClient, ok := c.carrierClients[outboundName]
-	if ok {
-		return carrierClient, nil
-	}
-	proxyNode := c.outbounds[outboundName]
-	carrierClient, err := newCarrierClient(c.routing.Transport.TCP, proxyNode, c.tlsKeyLog)
-	if err != nil {
-		return nil, err
-	}
-	c.carrierClients[outboundName] = carrierClient
-	return carrierClient, nil
+	c.rules.Store(&rules)
+	c.httpClient = transport.NewRoutedHTTPClient(c)
+	return c
 }
 
 func newCarrierClient(transport conf.TCPTransport, proxyNode *conf.ProxyNode, tlsKeyLog bool) (transport.Client, error) {
@@ -148,6 +91,45 @@ func newCarrierClient(transport conf.TCPTransport, proxyNode *conf.ProxyNode, tl
 	}
 }
 
+func (c *client) DialTCP(ctx context.Context, addr *transport.SocketAddr) (net.Conn, error) {
+	nextClient, policy := c.route(addr)
+	log.Info("routing",
+		contextutil.SourceTag, ctx.Value(contextutil.SourceTag),
+		contextutil.InboundTag, ctx.Value(contextutil.InboundTag),
+		contextutil.AccessTag, addr.String(),
+		contextutil.PolicyTag, cmp.Or[any](ctx.Value(contextutil.PolicyTag), policy))
+	return nextClient.DialTCP(ctx, addr)
+}
+
+// route returns the client that dials addr, and the policy name for the log.
+func (c *client) route(addr *transport.SocketAddr) (transport.Client, string) {
+	policy := c.match(addr)
+	if policy == conf.FinalPolicy || policy == "" {
+		policy = c.final
+	}
+	switch policy {
+	case conf.DirectPolicy:
+		return direct.Client, policy
+	case conf.RejectPolicy:
+		return reject.Client, policy
+	default:
+		// The config validation makes sure that each policy names an outbound.
+		return c.carrierClients[policy], fmt.Sprintf("%v (over %v)", policy, c.protocol)
+	}
+}
+
+// match returns the policy of the first rule that matches addr, or "" if no
+// rule matches.
+func (c *client) match(addr *transport.SocketAddr) string {
+	isIP := addr.AddrType == transport.IPv4 || addr.AddrType == transport.IPv6
+	for _, rule := range *c.rules.Load() {
+		if isIP && rule.Matcher.MatchIP(addr.IP) || !isIP && rule.Matcher.MatchDomain(addr.Domain) {
+			return rule.Policy
+		}
+	}
+	return ""
+}
+
 func (c *client) updateRouting() {
 	success, err := updater.UpdateRuleDBFile(c.ruleDBFilePath, c.httpClient)
 	if err != nil {
@@ -157,20 +139,18 @@ func (c *client) updateRouting() {
 	if !success {
 		return
 	}
-	if c.routing == nil {
+
+	rules := *c.rules.Load()
+	// Without rules, nothing reads the rules data. Thus, there is nothing to
+	// reload and no update to log.
+	if len(rules) == 0 {
 		return
 	}
-
-	// A read lock is not necessary, because this goroutine is the only one that
-	// writes c.routing.Rules.
-	newRules, err := c.routing.Rules.CopyWithNewRulesData(c.ruleDBFilePath)
+	newRules, err := rules.CopyWithNewRulesData(c.ruleDBFilePath)
 	if err != nil {
 		log.WarnWithError("fail to update rules' 'matcher'", err)
 		return
 	}
-
-	c.routingRWMutex.Lock()
-	c.routing.Rules = newRules
-	c.routingRWMutex.Unlock()
-	log.Info("update rules' files successfully")
+	c.rules.Store(&newRules)
+	log.Info("update rules database file successfully")
 }
