@@ -63,7 +63,7 @@ func NewClient(proxyNode *conf.ProxyNode, tlsKeyLog bool) (transport.Client, err
 	protocols := new(http.Protocols)
 	protocols.SetHTTP2(true)
 	tr.Protocols = protocols
-	tr.DialTLSContext = func(ctx context.Context, network string, addr string) (net.Conn, error) {
+	tr.DialTLSContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
 		tlsConn, ok := ctx.Value(dialedConnKey{}).(*tls.Conn)
 		if !ok {
 			return nil, errors.New("no dialed connection to the server")

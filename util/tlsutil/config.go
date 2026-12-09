@@ -36,7 +36,7 @@ const tlsKeyLogFilepath = "logs/tls_key.log"
 // NewClientConfig returns a new config for TLS connections to host. If
 // tlsCustomCertFile is not empty, the config trusts the certificate in this
 // file instead of the root certificates of the system.
-func NewClientConfig(host string, tlsCustomCertFile string, tlsKeyLog bool, http3 bool) (*tls.Config, error) {
+func NewClientConfig(host, tlsCustomCertFile string, tlsKeyLog, http3 bool) (*tls.Config, error) {
 	var tlsConfig *tls.Config
 	if tlsCustomCertFile == "" {
 		tlsConfig = &tls.Config{ServerName: host}

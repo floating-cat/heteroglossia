@@ -75,7 +75,7 @@ func (s *Server) start() {
 	}()
 }
 
-func (s *Server) ServeRequest(w http.ResponseWriter, r *http.Request, targetAddr string, inbound string) {
+func (s *Server) ServeRequest(w http.ResponseWriter, r *http.Request, targetAddr, inbound string) {
 	log.Info("routing",
 		contextutil.SourceTag, r.RemoteAddr,
 		contextutil.InboundTag, inbound,

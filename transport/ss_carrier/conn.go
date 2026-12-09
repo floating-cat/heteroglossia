@@ -56,7 +56,7 @@ var _ io.WriterTo = (*conn)(nil)
 var _ ioutil.CloseWriter = (*conn)(nil)
 
 func newClientConn(tcpConn *net.TCPConn, accessAddr *transport.SocketAddr,
-	preSharedKey []byte, salt []byte, aeadOverhead int) *conn {
+	preSharedKey, salt []byte, aeadOverhead int) *conn {
 	c := &conn{TCPConn: tcpConn, accessAddr: accessAddr,
 		preSharedKey: preSharedKey, clientSalt: salt, saltSize: len(salt), aeadOverhead: aeadOverhead,
 		isClient: true}

@@ -22,7 +22,7 @@ func HasValidProxyAuth(r *http.Request, authToken string) bool {
 	return basicAuthEqual(authHeader, authToken)
 }
 
-func basicAuthEqual(authHeader string, authToken string) bool {
+func basicAuthEqual(authHeader, authToken string) bool {
 	// The auth scheme is case-insensitive.
 	// https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Proxy-Authorization#auth-scheme
 	if len(authHeader) < len(BasicAuthPrefix) || !strings.EqualFold(authHeader[:len(BasicAuthPrefix)], BasicAuthPrefix) {

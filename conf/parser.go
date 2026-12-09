@@ -20,7 +20,7 @@ import (
 // Parse parses and validates the config file at configFilePath. It loads the
 // routing rules data from ruleDBFilePath. If ruleDBFilePath is empty, Parse
 // does not load the rules data and does not validate the rules.
-func Parse(configFilePath string, ruleDBFilePath string) (*Config, error) {
+func Parse(configFilePath, ruleDBFilePath string) (*Config, error) {
 	bs, err := ioutil.ReadFile(configFilePath)
 	if err != nil {
 		return nil, err
@@ -271,7 +271,7 @@ func resolveAllFilePathsToConfigFolder(config *Config, configFileFolder string) 
 	}
 }
 
-func joinIfRelative(basePath string, relativePath string) string {
+func joinIfRelative(basePath, relativePath string) string {
 	if filepath.IsAbs(relativePath) {
 		return relativePath
 	}

@@ -51,7 +51,7 @@ func (store *DomainIPSetRulesQueryStore) Close() {
 	}
 }
 
-func (store *DomainIPSetRulesQueryStore) query(query string, tag string) (*sql.Rows, error) {
+func (store *DomainIPSetRulesQueryStore) query(query, tag string) (*sql.Rows, error) {
 	if store.db == nil {
 		// sql.Open does not check if the file exists, so check it here.
 		_, err := os.Stat(store.ruleDBFilePath)

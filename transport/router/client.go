@@ -39,7 +39,7 @@ var _ transport.Client = (*client)(nil)
 // Thus, a stateful carrier such as SunnyQUIC shares its connection across
 // dials, and a bad outbound config stops this app at startup.
 func NewClient(routing *conf.Routing, outbounds map[string]*conf.ProxyNode,
-	ruleDBFilePath string, autoUpdateRuleFiles bool, tlsKeyLog bool) (transport.Client, error) {
+	ruleDBFilePath string, autoUpdateRuleFiles, tlsKeyLog bool) (transport.Client, error) {
 	carrierClients := make(map[string]transport.Client, len(outbounds))
 	if routing != nil {
 		for name, proxyNode := range outbounds {

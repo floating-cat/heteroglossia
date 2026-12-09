@@ -33,7 +33,7 @@ func runEach(cmds ...[]string) error {
 	return err
 }
 
-func runWithInput(name string, input string, arg ...string) (string, error) {
+func runWithInput(name, input string, arg ...string) (string, error) {
 	var stdout, stderr strings.Builder
 	cmd := exec.Command(name, arg...)
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
@@ -48,7 +48,7 @@ func runWithInput(name string, input string, arg ...string) (string, error) {
 	return stdout.String(), nil
 }
 
-func outputSection(header string, output string) string {
+func outputSection(header, output string) string {
 	output = strings.TrimSpace(output)
 	if output == "" {
 		return ""
