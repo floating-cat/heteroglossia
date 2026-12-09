@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	_ "net/http/pprof"
 	"os"
 	"os/exec"
@@ -30,9 +31,9 @@ const DefaultDomainIPSetRulesDBFileName = "domain-ip-set-rules.db"
 func main() {
 	args := cli.Parse()
 	var ruleDBFilePath = args.RulesDBFile
-	if args.ShowInfo {
-		// The connection info does not need the rules data, so the rules DB
-		// file does not have to exist.
+	if args.ShowInfo || args.ShowPeerTemplates {
+		// The connection info and the config templates do not need the rules
+		// data, so the rules DB file does not have to exist.
 		ruleDBFilePath = ""
 	} else if ruleDBFilePath == "" {
 		ruleDBFilePath = filepath.Join(filepath.Dir(args.ConfigFile), DefaultDomainIPSetRulesDBFileName)
@@ -42,8 +43,17 @@ func main() {
 		errors.PrintNoStack(err)
 		osutil.Exit(1)
 	}
-	if args.ShowInfo {
-		cli.PrintInfo(os.Stdout, args.ConfigFile, config)
+	if args.ShowInfo || args.ShowPeerTemplates {
+		w := os.Stdout
+		if args.ShowInfo {
+			cli.PrintInfo(w, args.ConfigFile, config)
+		}
+		if args.ShowInfo && args.ShowPeerTemplates {
+			_, _ = fmt.Fprint(w, "\n=== Config Templates ===\n\n")
+		}
+		if args.ShowPeerTemplates {
+			cli.PrintPeerTemplates(w, args.ConfigFile, config)
+		}
 		return
 	}
 

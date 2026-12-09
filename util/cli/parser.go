@@ -16,6 +16,9 @@ func Parse() Args {
 	var showInfo bool
 	fs.BoolVar(&showInfo, "info", false, "")
 	fs.BoolVar(&showInfo, "i", false, "")
+	var showPeerTemplates bool
+	fs.BoolVar(&showPeerTemplates, "peer-templates", false, "")
+	fs.BoolVar(&showPeerTemplates, "p", false, "")
 	var showVersion bool
 	fs.BoolVar(&showVersion, "version", false, "")
 	fs.BoolVar(&showVersion, "v", false, "")
@@ -24,6 +27,7 @@ func Parse() Args {
 Usage: %[2]v CONFIG_FILE
        %[2]v --database DB_FILE CONFIG_FILE
        %[2]v --info CONFIG_FILE
+       %[2]v --peer-templates CONFIG_FILE
 
 Positional argument:
   CONFIG_FILE              config file to use
@@ -32,6 +36,7 @@ Options:
   -db, --database DB_FILE  domain & IP set rules database file to use
   -h, --help               display this help and exit
   -i, --info               display connection info of CONFIG_FILE and exit
+  -p, --peer-templates     display peer config templates of CONFIG_FILE and exit
   -v, --version            display version and exit`, appName+"(hg) "+Version, appName)
 		_, _ = fmt.Fprintln(fs.Output(), usage)
 	}
@@ -54,7 +59,7 @@ Options:
 		fs.Usage()
 		osutil.Exit(2)
 	}
-	return Args{ConfigFile: fs.Arg(0), RulesDBFile: rulesDBFile, ShowInfo: showInfo}
+	return Args{ConfigFile: fs.Arg(0), RulesDBFile: rulesDBFile, ShowInfo: showInfo, ShowPeerTemplates: showPeerTemplates}
 }
 
 type Args struct {
@@ -62,6 +67,9 @@ type Args struct {
 	RulesDBFile string
 	// ShowInfo reports whether to print ConfigFile's connection info and exit.
 	ShowInfo bool
+	// ShowPeerTemplates reports whether to print the config templates for the
+	// other end of each connection in ConfigFile and exit.
+	ShowPeerTemplates bool
 }
 
 const appName = "heteroglossia"

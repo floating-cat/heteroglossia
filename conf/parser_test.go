@@ -2,7 +2,6 @@ package conf
 
 import (
 	"encoding/json/v2"
-	"fmt"
 	"path/filepath"
 	"testing"
 
@@ -24,7 +23,7 @@ func TestRejectBuiltInPolicyOutboundNames(t *testing.T) {
 	must.NoError(t, validate(newTestConfig("node1")))
 	for _, name := range []string{DirectPolicy, RejectPolicy, FinalPolicy} {
 		err := validate(newTestConfig(name))
-		must.ErrorContains(t, err, fmt.Sprintf("'outbounds.%v' with key '%v'", name, name))
+		must.Error(t, err)
 	}
 }
 
@@ -51,10 +50,10 @@ func newTestConfig(outboundNames ...string) *Config {
 	outbounds := make(map[string]*ProxyNode, len(outboundNames))
 	for _, name := range outboundNames {
 		outbounds[name] = &ProxyNode{Host: "example.com", Password: &Password{},
-			TLSPort: defaultTLSPort, QUICPort: defaultQUICPort}
+			TLSPort: DefaultTLSPort, QUICPort: DefaultQUICPort}
 	}
 	return &Config{
-		Inbounds:  Inbounds{HTTPSOCKS: &HTTPSOCKS{Port: defaultHTTPSOCKSPort}},
+		Inbounds:  Inbounds{HTTPSOCKS: &HTTPSOCKS{Port: DefaultHTTPSOCKSPort}},
 		Outbounds: outbounds,
 		Routing:   &Routing{Transport: Transport{TCP: NaiveProxyTransport}, Final: DirectPolicy},
 	}

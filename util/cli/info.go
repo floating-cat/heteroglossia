@@ -37,10 +37,11 @@ type protocolInfo struct {
 //   - the profiling port, if profiling is enabled
 func PrintInfo(w io.Writer, configFile string, config *conf.Config) {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintf(tw, "Below are the connection details in the %v file.\n", configFile)
+	printParagraph(tw, fmt.Sprintf("The %v file contains the connection information below.", configFile))
 	if config.Inbounds.Hg != nil || len(config.Outbounds) != 0 {
-		_, _ = fmt.Fprintln(tw, `Passwords for Shadowsocks, Trojan, NaiveProxy, and SunnyQUIC are derived from
-the "password" field. Use the passwords below when configuring other clients.`)
+		printParagraph(tw, "This app derives a different password for each of Shadowsocks, Trojan, NaiveProxy, "+
+			`and SunnyQUIC from the "password" field.`,
+			"Use the passwords below to configure other clients.")
 	}
 
 	_, _ = fmt.Fprintln(tw, "\nInbounds:")

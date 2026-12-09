@@ -4,14 +4,14 @@ set -e
 trap "exit" INT
 
 if [[ "$OSTYPE" != "linux-gnu"* ]]; then
-  echo "Unsupported OS"
+  echo "This script supports only Linux, not $OSTYPE."
   exit 1
 fi
 case $(uname -m) in
 x86_64) arch="amd64" ;;
 aarch64) arch="arm64" ;;
 *)
-  echo "Unsupported CPU architecture $(uname -m)"
+  echo "This script supports only x86_64 and aarch64 CPUs, not $(uname -m)."
   exit 1
   ;;
 esac
@@ -43,7 +43,7 @@ function ask() {
   [[ ${answer,,} =~ ^(y|yes)$ ]]
 }
 
-# Write the systemd unit file for $1 (client or server), and show it.
+# Write the systemd unit file for $1 (client or server). Then show the file.
 function install_system_unit() {
   local extra_lines=$2
   echo "'/etc/systemd/system/hg-$1.service'"
@@ -69,30 +69,32 @@ cd hg
 release_url="https://github.com/floating-cat/heteroglossia/releases"
 version=$(fetch https://api.github.com/repos/floating-cat/heteroglossia/releases/latest | grep '"tag_name":' | cut -d'"' -f4)
 archive="heteroglossia_${version#v}_linux_${arch}.tar.gz"
-echo "Downloading the latest release version ${version#v} of heteroglossia(hg)..."
+echo "The script downloads heteroglossia (hg) ${version#v}, the latest release..."
 download "$release_url/download/$version/$archive"
 download "$release_url/download/$version/sha256sums.txt"
 sha256sum --ignore-missing -c sha256sums.txt
 tar -xzf "$archive"
 rm sha256sums.txt "$archive"
 
-if ask "Do you want to download the rules' file?"; then
+if ask "Do you want to download the domain and IP set rules database file?"; then
   rules_url="https://github.com/floating-cat/domain-ip-set-rules/raw/release/domain-ip-set-rules.db"
-  echo "Downloading the domain and IP set rules' file 'domain-ip-set-rules.db'..."
+  echo "The script downloads the domain and IP set rules database file 'domain-ip-set-rules.db'..."
   download "$rules_url"
   download "$rules_url.sha256sum"
   sha256sum -c domain-ip-set-rules.db.sha256sum
   rm domain-ip-set-rules.db.sha256sum
 fi
 
-if ask "Do you want to generate client & server's example configuration files?"; then
-  read -r -p "Please enter your server's domain [example.com]: " domain
+if ask "Do you want to generate example client and server config files?"; then
+  read -r -p "Enter the domain of the server [example.com]: " domain
   domain=${domain:-example.com}
   auto_update="false"
-  if ask "Do you want to enable the auto-update for the heteroglossia(hg) binary file in the configuration files though it might cause some problems if there are some breaking changes or bugs in a newer version?"; then
+  echo "A newer hg version might have breaking changes or bugs."
+  if ask "Do you want to enable the auto-update of the hg binary in the config files?"; then
     auto_update="true"
   fi
   password=$(openssl rand -hex 16)
+  tcp_port=$(shuf -i 10000-65535 -n 1)
   mkdir -p site
   if [[ ! -e site/index.html ]]; then
     cat <<END >site/index.html
@@ -107,7 +109,7 @@ if ask "Do you want to generate client & server's example configuration files?";
 </html>
 END
   fi
-  echo "An example of client & server config files are generated."
+  echo "The script wrote example client and server config files."
   echo "'$PWD/client.conf.json'"
   tee client.conf.json <<END
 {
@@ -120,11 +122,13 @@ END
   "outbounds" : {
     "node1" : {
       "host" : "$domain",
-      "password" : "$password"
+      "password" : "$password",
+      "tcp-port" : $tcp_port
     }
   },
   "misc" : {
-    "hg-binary-auto-update" : $auto_update
+    "hg-binary-auto-update" : $auto_update,
+    "verbose-log": true
   }
 }
 END
@@ -134,21 +138,22 @@ END
 {
   "inbounds" : {
     "hg" : {
-      "listen-host" : "0.0.0.0",
       "host" : "$domain",
       "password" : "$password",
+      "tcp-port" : $tcp_port,
       "tls-bad-auth-fallback-site-dir" : "site"
     }
   },
   "misc" : {
-    "hg-binary-auto-update" : $auto_update
+    "hg-binary-auto-update" : $auto_update,
+    "verbose-log": true
   }
 }
 END
   echo
 fi
 
-if [[ -d /run/systemd/system ]] && ask "Do you want to install client & server's systemd files into '/etc/systemd/system/'?"; then
+if [[ -d /run/systemd/system ]] && ask "Do you want to install the systemd unit files for the client and the server in '/etc/systemd/system/'?"; then
   install_system_unit server $'AmbientCapabilities=CAP_NET_BIND_SERVICE\n'
   install_system_unit client ""
   $sudo systemctl daemon-reload
@@ -163,7 +168,7 @@ if [[ $EUID != 0 ]]; then
   sudo="sudo"
 fi
 
-echo "Removing hg-server.service & hg-client.service from '/etc/systemd/system/'..."
+echo "The script removes hg-server.service and hg-client.service from '/etc/systemd/system/'..."
 $sudo systemctl disable --now hg-client.service hg-server.service || true
 $sudo rm -f /etc/systemd/system/{hg-client,hg-server}.service
 $sudo systemctl daemon-reload

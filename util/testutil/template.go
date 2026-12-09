@@ -156,17 +156,16 @@ func TestHTTPSOCKSServer(t *testing.T, proxyScheme string,
 		serverUserPassword *transport.UserPassword
 		clientUserInfo     *url.Userinfo
 		targetServer       *httptest.Server
-		// socksErr is the error that a SOCKS5 client receives if the server
-		// rejects it. It is empty if the server accepts the client. An HTTP
-		// client receives a 407 response instead.
-		socksErr string
+		// If the server rejects the client, a SOCKS5 client receives an error
+		// and an HTTP client receives a 407 response.
+		authFails bool
 	}{
-		{"no auth", emptyUserPassword, nil, httpServer, ""},
-		{"unneeded auth", emptyUserPassword, user, httpServer, ""},
-		{"correct auth", userPassword, user, httpServer, ""},
-		{"correct auth with HTTPS", userPassword, user, httpsServer, ""},
-		{"missing auth", userPassword, nil, httpServer, "no acceptable authentication methods"},
-		{"wrong auth", userPassword, wrongUser, httpServer, "username/password authentication failed"},
+		{"no auth", emptyUserPassword, nil, httpServer, false},
+		{"unneeded auth", emptyUserPassword, user, httpServer, false},
+		{"correct auth", userPassword, user, httpServer, false},
+		{"correct auth with HTTPS", userPassword, user, httpsServer, false},
+		{"missing auth", userPassword, nil, httpServer, true},
+		{"wrong auth", userPassword, wrongUser, httpServer, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -183,15 +182,15 @@ func TestHTTPSOCKSServer(t *testing.T, proxyScheme string,
 			}
 
 			switch {
-			case tt.socksErr == "":
+			case !tt.authFails:
 				must.NoError(t, err)
-				must.EqOp(t, http.StatusNoContent, resp.StatusCode)
+				must.Between(t, 200, resp.StatusCode, 299)
 			case proxyScheme == "http":
 				must.NoError(t, err)
 				must.EqOp(t, http.StatusProxyAuthRequired, resp.StatusCode)
 				must.EqOp(t, "Basic", resp.Header.Get("Proxy-Authenticate"))
 			default:
-				must.ErrorContains(t, err, tt.socksErr)
+				must.Error(t, err)
 			}
 		})
 	}

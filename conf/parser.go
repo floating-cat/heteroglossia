@@ -134,12 +134,7 @@ func validate(config *Config) error {
 			WithName("tcp").
 			Required().
 			Rules(
-				rules.OneOf(
-					ShadowsocksTransport, ShadowsocksTransportAlias,
-					TrojanTransport, TrojanTransportAlias,
-					NaiveProxyTransport, NaiveProxyTransportAlias,
-					SunnyQUICTransport, SunnyQUICTransportAlias,
-				),
+				rules.OneOf(tcpTransportNames()...),
 				govy.NewRule(func(tcp TCPTransport) error {
 					switch tcp {
 					// It is not necessary to validate TLSPort and QUICPort for
@@ -281,4 +276,13 @@ func joinIfRelative(basePath string, relativePath string) string {
 		return relativePath
 	}
 	return filepath.Join(basePath, relativePath)
+}
+
+// tcpTransportNames returns each name and alias in TCPTransports.
+func tcpTransportNames() []TCPTransport {
+	names := make([]TCPTransport, 0, 2*len(TCPTransports))
+	for _, transport := range TCPTransports {
+		names = append(names, transport.Name, transport.Alias)
+	}
+	return names
 }

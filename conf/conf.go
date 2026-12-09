@@ -12,16 +12,19 @@ import (
 	"github.com/floating-cat/heteroglossia/util/errors"
 )
 
+// Config is the hg config. The "omitzero" options do not change how Parse reads
+// a config. They remove the fields that are not set from the JSON output, for
+// example, from the config templates that util/cli prints.
 type Config struct {
 	Inbounds  Inbounds              `json:"inbounds"`
-	Outbounds map[string]*ProxyNode `json:"outbounds"`
-	Routing   *Routing              `json:"routing"`
+	Outbounds map[string]*ProxyNode `json:"outbounds,omitzero"`
+	Routing   *Routing              `json:"routing,omitzero"`
 	Misc      Misc                  `json:"misc"`
 }
 
 type Inbounds struct {
-	HTTPSOCKS *HTTPSOCKS `json:"http-socks"`
-	Hg        *Hg        `json:"hg"`
+	HTTPSOCKS *HTTPSOCKS `json:"http-socks,omitzero"`
+	Hg        *Hg        `json:"hg,omitzero"`
 }
 
 type HTTPSOCKS struct {
@@ -38,7 +41,7 @@ func (httpSOCKS *HTTPSOCKS) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	// https://stackoverflow.com/a/41102996
 	type HTTPSOCKSAlias HTTPSOCKS
 	httpSOCKSAlias := (*HTTPSOCKSAlias)(httpSOCKS)
-	httpSOCKSAlias.Port = defaultHTTPSOCKSPort
+	httpSOCKSAlias.Port = DefaultHTTPSOCKSPort
 	return json.UnmarshalDecode(dec, httpSOCKSAlias)
 }
 
@@ -47,31 +50,31 @@ func (httpSOCKS *HTTPSOCKS) ToUserPassword() *transport.UserPassword {
 }
 
 type Hg struct {
-	ListenHost                string          `json:"listen-host"`
+	ListenHost                string          `json:"listen-host,omitzero"`
 	Host                      string          `json:"host"`
 	Password                  *Password       `json:"password"`
-	TCPPort                   *uint16         `json:"tcp-port"`
-	TLSPort                   uint16          `json:"tls-port"`
-	TLSCertKeyPair            *TLSCertKeyPair `json:"tls-cert-key-pair"`
+	TCPPort                   *uint16         `json:"tcp-port,omitzero"`
+	TLSPort                   uint16          `json:"tls-port,omitzero"`
+	TLSCertKeyPair            *TLSCertKeyPair `json:"tls-cert-key-pair,omitzero"`
 	TLSBadAuthFallbackSiteDir string          `json:"tls-bad-auth-fallback-site-dir"`
-	QUICPort                  uint16          `json:"quic-port"`
+	QUICPort                  uint16          `json:"quic-port,omitzero"`
 }
 
 func (hg *Hg) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	type HgAlias Hg
 	hgAlias := (*HgAlias)(hg)
-	hgAlias.TLSPort = defaultTLSPort
-	hgAlias.QUICPort = defaultQUICPort
+	hgAlias.TLSPort = DefaultTLSPort
+	hgAlias.QUICPort = DefaultQUICPort
 	return json.UnmarshalDecode(dec, hgAlias)
 }
 
 type ProxyNode struct {
 	Host              string    `json:"host"`
 	Password          *Password `json:"password"`
-	TCPPort           *uint16   `json:"tcp-port"`
-	TLSPort           uint16    `json:"tls-port"`
-	TLSCustomCertFile string    `json:"tls-cert"`
-	QUICPort          uint16    `json:"quic-port"`
+	TCPPort           *uint16   `json:"tcp-port,omitzero"`
+	TLSPort           uint16    `json:"tls-port,omitzero"`
+	TLSCustomCertFile string    `json:"tls-cert,omitzero"`
+	QUICPort          uint16    `json:"quic-port,omitzero"`
 }
 
 type Password [16]byte
@@ -92,24 +95,30 @@ func (pw *Password) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	return nil
 }
 
+// MarshalJSONTo writes the password as 32 hex characters, which is the format
+// that UnmarshalJSONFrom reads.
+func (pw *Password) MarshalJSONTo(enc *jsontext.Encoder) error {
+	return enc.WriteToken(jsontext.String(hex.EncodeToString(pw[:])))
+}
+
 func (node *ProxyNode) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	type ProxyNodeAlias ProxyNode
 	proxyNodeAlias := (*ProxyNodeAlias)(node)
-	proxyNodeAlias.TLSPort = defaultTLSPort
-	proxyNodeAlias.QUICPort = defaultQUICPort
+	proxyNodeAlias.TLSPort = DefaultTLSPort
+	proxyNodeAlias.QUICPort = DefaultQUICPort
 	return json.UnmarshalDecode(dec, proxyNodeAlias)
 }
 
 type Routing struct {
 	Transport Transport `json:"transport"`
-	Rules     Rules     `json:"rules"`
+	Rules     Rules     `json:"rules,omitzero"`
 	Final     string    `json:"final"`
 }
 
 type Transport struct {
 	TCP TCPTransport `json:"tcp"`
 	// hg does not use UDP yet. A later version will support it.
-	UDP string `json:"udp"`
+	UDP string `json:"udp,omitzero"`
 }
 
 type TCPTransport string
@@ -139,7 +148,7 @@ type Rule struct {
 type Misc struct {
 	HgBinaryAutoUpdate  bool   `json:"hg-binary-auto-update"`
 	RulesFileAutoUpdate bool   `json:"rules-file-auto-update"`
-	TLSKeyLog           bool   `json:"tls-key-log"`
+	TLSKeyLog           bool   `json:"tls-key-log,omitzero"`
 	VerboseLog          bool   `json:"verbose-log"`
 	Profiling           bool   `json:"profiling"`
 	ProfilingPort       uint16 `json:"profiling-port"`
@@ -148,7 +157,7 @@ type Misc struct {
 func (misc *Misc) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	type MiscAlias Misc
 	miscAlias := (*MiscAlias)(misc)
-	miscAlias.ProfilingPort = defaultProfilingPort
+	miscAlias.ProfilingPort = DefaultProfilingPort
 	return json.UnmarshalDecode(dec, miscAlias)
 }
 
@@ -172,6 +181,12 @@ func (pair *TLSCertKeyPair) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	pair.CertFile = certKeyPairs[0]
 	pair.KeyFile = certKeyPairs[1]
 	return nil
+}
+
+// MarshalJSONTo writes the two file paths separated by a space, which is the
+// format that UnmarshalJSONFrom reads.
+func (pair *TLSCertKeyPair) MarshalJSONTo(enc *jsontext.Encoder) error {
+	return enc.WriteToken(jsontext.String(pair.CertFile + " " + pair.KeyFile))
 }
 
 func (rules Rules) setupRulesData(ruleDBFilePath string) error {
@@ -201,10 +216,10 @@ func (rules Rules) CopyWithNewRulesData(ruleDBFilePath string) (Rules, error) {
 }
 
 const (
-	defaultHTTPSOCKSPort = 1080
-	defaultTLSPort       = 443
-	defaultQUICPort      = 443
-	defaultProfilingPort = 6060
+	DefaultHTTPSOCKSPort = 1080
+	DefaultTLSPort       = 443
+	DefaultQUICPort      = 443
+	DefaultProfilingPort = 6060
 
 	ShadowsocksTransport      TCPTransport = "shadowsocks"
 	ShadowsocksTransportAlias TCPTransport = "ss"
@@ -219,3 +234,13 @@ const (
 	FinalPolicy  = "final"
 	RejectPolicy = "reject"
 )
+
+// TCPTransports contains each TCP transport with its alias. The validator
+// accepts only the names in this list. Thus, each transport that a config can
+// use is in this list, and code that reads this list cannot forget one.
+var TCPTransports = []struct{ Name, Alias TCPTransport }{
+	{ShadowsocksTransport, ShadowsocksTransportAlias},
+	{TrojanTransport, TrojanTransportAlias},
+	{NaiveProxyTransport, NaiveProxyTransportAlias},
+	{SunnyQUICTransport, SunnyQUICTransportAlias},
+}
