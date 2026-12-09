@@ -10,9 +10,9 @@ import (
 
 func TestPrintNoStack(t *testing.T) {
 	tests := []struct {
-		name     string
-		err      error
-		expected string
+		name string
+		err  error
+		want string
 	}{
 		{
 			"one line per wrapped error",
@@ -34,7 +34,7 @@ func TestPrintNoStack(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var b strings.Builder
 			printNoStack(&b, tt.err)
-			must.EqOp(t, tt.expected, b.String())
+			must.EqOp(t, tt.want, b.String())
 		})
 	}
 }

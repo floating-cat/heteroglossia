@@ -23,16 +23,16 @@ func TestPaddingCodecRoundTrip(t *testing.T) {
 
 	var buf bytes.Buffer
 	pw := &paddingWriter{w: &buf}
-	var expected bytes.Buffer
+	var want bytes.Buffer
 	for _, payload := range payloads {
 		n, err := pw.Write(payload)
 		must.NoError(t, err)
 		must.Eq(t, len(payload), n)
-		expected.Write(payload)
+		want.Write(payload)
 	}
 
 	pr := &paddingReader{r: &buf}
-	actual, err := io.ReadAll(pr)
+	got, err := io.ReadAll(pr)
 	must.NoError(t, err)
-	must.Eq(t, expected.Bytes(), actual)
+	must.Eq(t, want.Bytes(), got)
 }

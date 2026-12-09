@@ -8,9 +8,9 @@ import (
 
 func TestDomainFullMatch(t *testing.T) {
 	tests := []struct {
-		rule     string
-		input    string
-		expected bool
+		rule  string
+		input string
+		want  bool
 	}{
 		{"example.com", "example.com", true},
 		{"example.com", "com", false},
@@ -22,15 +22,15 @@ func TestDomainFullMatch(t *testing.T) {
 	for _, tt := range tests {
 		matcher := newDomainFullAndSuffixMatcher()
 		matcher.addDomainFullRule(tt.rule)
-		must.Eq(t, tt.expected, matcher.match(tt.input), must.Sprintf("no match: %v", tt))
+		must.Eq(t, tt.want, matcher.match(tt.input), must.Sprintf("no match: %v", tt))
 	}
 }
 
 func TestDomainSuffixMatch(t *testing.T) {
 	tests := []struct {
-		rule     string
-		input    string
-		expected bool
+		rule  string
+		input string
+		want  bool
 	}{
 		{"example.com", "example.com", true},
 		{"example.com", "com", false},
@@ -42,6 +42,6 @@ func TestDomainSuffixMatch(t *testing.T) {
 	for _, tt := range tests {
 		matcher := newDomainFullAndSuffixMatcher()
 		matcher.addDomainSuffixRule(tt.rule)
-		must.Eq(t, tt.expected, matcher.match(tt.input), must.Sprintf("no match: %v", tt))
+		must.Eq(t, tt.want, matcher.match(tt.input), must.Sprintf("no match: %v", tt))
 	}
 }

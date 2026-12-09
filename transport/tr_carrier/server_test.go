@@ -23,8 +23,8 @@ func TestHasPasswordHash(t *testing.T) {
 		// eof reports whether the input ends with EOF. If it is false, the
 		// input stays open. Then a HasPasswordHash call that waits for more
 		// bytes does not return.
-		eof      bool
-		expected bool
+		eof  bool
+		want bool
 	}{
 		{"password hash", hash + "\r\n", false, true},
 		{"password hash and request", hash + "\r\n\x01", false, true},
@@ -58,7 +58,7 @@ func TestHasPasswordHash(t *testing.T) {
 				return server.HasPasswordHash(bufio.NewReader(pipeReader))
 			})
 			must.NoError(t, err)
-			must.EqOp(t, tt.expected, ok)
+			must.EqOp(t, tt.want, ok)
 		})
 	}
 }

@@ -58,8 +58,8 @@ func TestDomainWithTrailingDotMatch(t *testing.T) {
 	must.NoError(t, err)
 
 	tests := []struct {
-		input    string
-		expected bool
+		input string
+		want  bool
 	}{
 		{"example.com", true},
 		{"example.com.", true},
@@ -70,6 +70,6 @@ func TestDomainWithTrailingDotMatch(t *testing.T) {
 		{".", false},
 	}
 	for _, tt := range tests {
-		must.Eq(t, tt.expected, matcher.MatchDomain(tt.input), must.Sprintf("no match: %v", tt))
+		must.Eq(t, tt.want, matcher.MatchDomain(tt.input), must.Sprintf("no match: %v", tt))
 	}
 }
